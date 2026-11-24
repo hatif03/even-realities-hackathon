@@ -1,0 +1,66 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { WebSocketServer } from 'ws'
+import { CLOSE_UNPAIRED } from '../../shared/protocol.ts'
+import type { Db } from './db.ts'
+import { confirmPairing, deviceForToken, pairingStatus, startPairing } from './pairing.ts'
+import { runSession, type Session } from './session.ts'
+
+const PAIR_PAGE = readFileSync(new URL('../web/pair.html', import.meta.url), 'utf8')
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization' }
+
+async function readJson(req: IncomingMessage, limit = 10_000): Promise<any> {
+  let body = ''
+  for await (const chunk of req) {
+    body += chunk
+    if (body.length > limit) throw new Error('too large')
+  }
+  return body ? JSON.parse(body) : {}
+}
+
+export function createApp(db: Db) {
+  const sessions = new Set<Session>()
+
+  const server = createServer(async (req, res: ServerResponse) => {
+    const url = new URL(req.url ?? '/', 'http://local')
+    const json = (code: number, body: unknown) =>
+      res.writeHead(code, { ...CORS, 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body))
+    const route = `${req.method} ${url.pathname}`
+    try {
+      if (req.method === 'OPTIONS') return void res.writeHead(204, { ...CORS, 'access-control-allow-methods': 'GET, POST' }).end()
+      if (route === 'GET /health') return json(200, { ok: true, deepgram: Boolean(process.env.DEEPGRAM_API_KEY), sessions: sessions.size })
+      if (route === 'POST /pair/start') return json(200, startPairing(db))
+      if (route === 'GET /pair/status') return json(200, pairingStatus(db, url.searchParams.get('pairId') ?? ''))
+      if (route === 'GET /pair') return void res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAIR_PAGE)
+      if (route === 'POST /pair/confirm') {
+        const result = confirmPairing(db, String((await readJson(req)).code ?? ''))
+        return json(result === 'ok' ? 200 : result === 'locked' ? 429 : 400, { result })
+      }
+      // Development hook: inject an utterance as if it were heard (until a Deepgram key exists).
+      if (route === 'POST /dev/say' && process.env.DEBUG_TOKEN && req.headers.authorization === `Bearer ${process.env.DEBUG_TOKEN}`) {
+        const { text, role } = await readJson(req)
+        sessions.forEach((s) => s.inject(String(text), role))
+        return json(200, { delivered: sessions.size })
+      }
+      json(404, { error: 'not found' })
+    } catch (err) {
+      console.error(`[http] ${route}:`, err)
+      json(400, { error: 'bad request' })
+    }
+  })
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 })
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url ?? '/', 'http://local')
+    if (url.pathname !== '/ws') return void socket.destroy()
+    const device = deviceForToken(db, url.searchParams.get('token'))
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      if (!device) return ws.close(CLOSE_UNPAIRED, 'unpaired')
+      const session = runSession(ws, device, db)
+      sessions.add(session)
+      ws.on('close', () => sessions.delete(session))
+    })
+  })
+
+  return { server, sessions }
+}

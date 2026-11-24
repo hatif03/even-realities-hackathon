@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pair Kept</title>
+  <style>
+    body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #111; color: #eee; display: grid; place-items: center; min-height: 100vh; }
+    main { width: min(420px, 90vw); }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    p { color: #aaa; margin: 0 0 20px; }
+    label { display: block; margin-bottom: 8px; }
+    input { width: 100%; box-sizing: border-box; font: 28px/1 ui-monospace, monospace; letter-spacing: 0.3em; padding: 12px; border-radius: 8px; border: 1px solid #444; background: #1b1b1b; color: #fff; }
+    button { margin-top: 12px; width: 100%; padding: 12px; font-size: 16px; border-radius: 8px; border: 0; background: #7ee787; color: #111; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    #msg { margin-top: 16px; min-height: 1.5em; }
+    .ok { color: #7ee787; } .err { color: #ff7b72; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Pair your glasses with Kept</h1>
+    <p>Open Kept on your glasses. Type the 6-digit code it shows.</p>
+    <form id="f">
+      <label for="code">Code</label>
+      <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus />
+      <button id="go" type="submit">Pair</button>
+    </form>
+    <div id="msg" role="status" aria-live="polite"></div>
+  </main>
+  <script>
+    const form = document.getElementById('f'), msg = document.getElementById('msg'), go = document.getElementById('go')
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      go.disabled = true
+      const res = await fetch('/pair/confirm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: form.code.value }) })
+      const { result } = await res.json().catch(() => ({}))
+      msg.className = result === 'ok' ? 'ok' : 'err'
+      msg.textContent = result === 'ok' ? 'Paired. Your glasses will continue on their own.'
+        : result === 'locked' ? 'Too many attempts. Wait a minute and try again.'
+        : 'That code is wrong or expired. Tap the glasses for a new one.'
+      go.disabled = result === 'ok'
+    })
+  </script>
+</body>
+</html>
