@@ -1,0 +1,84 @@
+# ── Reference projects (not ours to publish; read locally only) ─────────────
+/OpenBot-main/
+/garden-main/
+/archive/reference-projects/
+
+# ── Dependencies ────────────────────────────────────────────────────────────
+node_modules/
+.pnpm-store/
+.npm/
+.yarn/
+bower_components/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# ── Build output ────────────────────────────────────────────────────────────
+dist/
+build/
+out/
+.vite/
+*.tsbuildinfo
+*.ehpk
+
+# ── Secrets: never commit ───────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials.json
+client_secret*.json
+service-account*.json
+token.json
+tokens.json
+# Telegram user sessions (GramJS StringSession dumps)
+*.session
+*.session.txt
+# Playwright login state for errands (holds site cookies)
+storageState*.json
+*.storage-state.json
+**/runner/profiles/
+
+# ── Local data ──────────────────────────────────────────────────────────────
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# ── Tests, tooling, logs ────────────────────────────────────────────────────
+coverage/
+test-results/
+playwright-report/
+**/playwright/.cache/
+logs/
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+tmp/
+.cache/
+*.tmp
+
+# ── Demo recordings and exports (upload the video, don't commit it) ────────
+recordings/
+*.mp4
+*.mov
+*.mkv
+*.webm
+
+# ── Editors and OS ──────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Claude Code local settings (may contain personal paths/permissions) ────
+.claude/settings.local.json
