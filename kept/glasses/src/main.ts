@@ -1,7 +1,7 @@
 import './companion.css'
 import { AudioInputSource, CreateStartUpPageContainer, RebuildPageContainer, StartUpPageCreateResult, TextContainerUpgrade, waitForEvenAppBridge, type AudioEventPayload } from '@evenrealities/even_hub_sdk'
 import { CLOSE_UNPAIRED, FRAME, ROLE, type ClientMsg, type Mode, type ServerMsg, type View } from '../../shared/protocol.ts'
-import { ambientPage, cardPage, deskPage, errorPage, MENU, pairPage, shapeOf, toContainer, undoPage, type Page, type TextPart } from './layouts.ts'
+import { ambientPage, cardPage, deskPage, noticePage, MENU, pairPage, shapeOf, toContainer, undoPage, type Page, type TextPart } from './layouts.ts'
 import { route, type Intent } from './input.ts'
 import { frame, levelGlyph, ring } from './audio.ts'
 
@@ -16,7 +16,7 @@ bridge.onLaunchSource((s) => (launch = s)) // pushed once, so registered first (
 
 // ── State ────────────────────────────────────────────────────────────────────
 let mode: Mode = ((await bridge.getLocalStorage(MODE_KEY)) as Mode) || 'ears'
-let view: View = { type: 'error', text: '● Kept · connecting…' }
+let view: View = { type: 'notice', text: '● Kept · connecting…' }
 let pair: { code: string; host: string } | null = null
 let token = ''
 let ws: WebSocket | null = null
@@ -41,8 +41,8 @@ function pageNow(): Page {
       return undoPage(view, view.ms - (Date.now() - undoStart), mode)
     case 'desk':
       return deskPage(view, mode)
-    case 'error':
-      return errorPage(view.text, mode)
+    case 'notice':
+      return noticePage(view.text, mode)
   }
 }
 
@@ -74,7 +74,9 @@ function draw() {
     if (created) return bridge.rebuildPageContainer(new RebuildPageContainer(payload))
     const result = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer(payload))
     created = result === StartUpPageCreateResult.success
-    if (!created) console.error('[ui] createStartUpPageContainer failed', result)
+    // A WebView reload keeps the glasses' startup page, so a second create is refused: rebuild instead.
+    if (!created) created = await bridge.rebuildPageContainer(new RebuildPageContainer(payload))
+    if (!created) console.error('[ui] page could not be created', result)
   })
   mirror(next)
 }
@@ -176,6 +178,7 @@ function onIntent(i: Intent & { source: number }) {
       return mark()
     case 'card': {
       const a = view.actions[i.index]
+      if (a?.id === 'edit') return pttStart('edit', view.id) // the row is the fallback for long press
       if (a) send({ t: 'action', cardId: view.id, actionId: a.id, version: view.version })
       return
     }
@@ -186,7 +189,7 @@ function onIntent(i: Intent & { source: number }) {
       if (it) send({ t: 'action', cardId: 'desk', actionId: it.id, version: 0 })
       return
     }
-    case 'error':
+    case 'notice':
       if (!token) void startPairing()
       else if (!ws) connect(token)
       return
@@ -216,7 +219,7 @@ async function startPairing() {
   } catch {
     if (gen !== pairGen) return
     pair = null
-    view = { type: 'error', text: '! Server unreachable · tap to retry' }
+    view = { type: 'notice', text: '! Server unreachable · tap to retry' }
     draw()
   }
 }
@@ -249,7 +252,7 @@ function connect(t: string) {
       void bridge.setLocalStorage(TOKEN_KEY, '')
       return void startPairing()
     }
-    view = { type: 'error', text: '! Offline · retrying' } // never a blank lens (G-16)
+    view = { type: 'notice', text: '! Offline · retrying' } // never a blank lens (G-16)
     draw()
     retry = setTimeout(() => connect(t), backoff)
     backoff = Math.min(backoff * 2, 8000)

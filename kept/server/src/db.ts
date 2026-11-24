@@ -23,6 +23,29 @@ export function openDb(path = process.env.DATABASE_PATH ?? './data/kept.db'): Da
       device_id TEXT,
       token_once TEXT
     );
+    -- status: pending | held | done | dropped
+    CREATE TABLE IF NOT EXISTS cards (
+      id TEXT PRIMARY KEY,
+      view_json TEXT NOT NULL,
+      priority REAL NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      approval_id TEXT,
+      created_at INTEGER NOT NULL
+    );
+    -- status: pending | holding | executing | sent | failed | dropped | unknown (PRD §6.7)
+    CREATE TABLE IF NOT EXISTS approvals (
+      id TEXT PRIMARY KEY,
+      card_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      payload_json TEXT NOT NULL, -- exactly what the executor sends; never regenerated after approval
+      label TEXT NOT NULL,        -- what the undo screen says ("Sending to Sam")
+      version INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'pending',
+      send_at INTEGER,
+      decided_via TEXT,
+      result_json TEXT,
+      created_at INTEGER NOT NULL
+    );
   `)
   return db
 }

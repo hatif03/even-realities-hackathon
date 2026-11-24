@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import WebSocket from 'ws'
 import { CLOSE_UNPAIRED, FRAME } from '../../shared/protocol.ts'
+import type { AmbientView, CardView, NoticeView, UndoView, View } from '../../shared/protocol.ts'
+import { createDesk } from './desk.ts'
 import { openDb } from './db.ts'
 import { createApp } from './app.ts'
 import { confirmPairing, deviceForToken, pairingStatus, startPairing } from './pairing.ts'
@@ -48,6 +50,70 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   foldDeepgram(st, r('Thursday at noon?', true))
   assert.equal(foldDeepgram(st, { type: 'UtteranceEnd' }), 'Thursday at noon?')
   assert.equal(foldDeepgram(st, { type: 'SpeechStarted' }), null)
+}
+
+// Desk + approvals (PRD §6.7): version check, undo, exactly-once send, ranking, later/drop,
+// failed send, and restart reconciliation.
+{
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const newCard = (head: string, priority = 50) => ({ kind: 'promise' as const, head, action: 'Send Sam the deck', detail: 'Telegram → Sam\n+ Deck.pdf', actions: [{ id: 'send', label: 'Send' }], flags: [], priority })
+  const sending = { kind: 'dev.log', payload: { to: 'sam', text: 'deck' }, label: 'Sending to Sam' }
+
+  const db = openDb(':memory:')
+  const shown: View[] = []
+  let calls = 0
+  const desk = createDesk(db, (v) => shown.push(v), { holdMs: 40, noticeMs: 20, execute: async () => (calls++, { ok: true }) })
+  const last = () => shown.at(-1)!
+
+  const a = desk.add(newCard('A'), sending)
+  assert.equal(last().type, 'card')
+  desk.act(a, 'send', 2)
+  assert.equal(last().type, 'card', 'a stale version cannot approve')
+  desk.act(a, 'send', 1)
+  assert.deepEqual([last().type, (last() as UndoView).head, (last() as UndoView).label], ['undo', 'Telegram → Sam', 'Sending to Sam'])
+  desk.act(a, 'undo', 0)
+  assert.equal(last().type, 'card', 'undo returns the card')
+  desk.act(a, 'send', 1)
+  await sleep(80)
+  assert.equal(calls, 1)
+  assert.match((shown.findLast((v) => v.type === 'notice') as NoticeView).text, /^√ Sent · \d\d:\d\d$/)
+  await sleep(40)
+  assert.equal(last().type, 'ambient')
+  desk.act(a, 'send', 1)
+  await sleep(60)
+  assert.equal(calls, 1, 'a sent card is never sent again')
+
+  const b = desk.add(newCard('B', 50), sending)
+  const c = desk.add(newCard('C', 90), sending)
+  assert.equal((last() as CardView).id, c, 'higher priority first')
+  assert.deepEqual((last() as CardView).position, { i: 1, n: 2 })
+  desk.act(c, 'later', 1)
+  assert.equal((last() as CardView).id, b)
+  desk.act(b, 'drop', 1)
+  assert.deepEqual([last().type, (last() as AmbientView).waiting], ['ambient', 1], 'held cards count as waiting')
+  desk.stop()
+
+  // A failed send goes back to pending and says so; the card stays.
+  const db2 = openDb(':memory:')
+  const shown2: View[] = []
+  const failing = createDesk(db2, (v) => shown2.push(v), { holdMs: 10, noticeMs: 10, execute: async () => ({ ok: false, error: 'flood wait' }) })
+  const f = failing.add(newCard('F'), sending)
+  failing.act(f, 'send', 1)
+  await sleep(40)
+  assert.ok(shown2.some((v) => v.type === 'notice' && v.text.startsWith("! Couldn't send")))
+  assert.equal((shown2.at(-1) as CardView).id, f, 'the card comes back for a retry')
+  failing.stop()
+
+  // Restart mid-send: the approval is marked unknown and never executed again.
+  const db3 = openDb(':memory:')
+  let calls3 = 0
+  const first = createDesk(db3, () => {}, { execute: async () => (calls3++, { ok: true }) })
+  const r = first.add(newCard('R'), sending)
+  db3.prepare("UPDATE approvals SET status = 'executing' WHERE card_id = ?").run(r)
+  first.stop()
+  createDesk(db3, () => {}, { holdMs: 5, execute: async () => (calls3++, { ok: true }) }).stop()
+  assert.equal((db3.prepare('SELECT status FROM approvals WHERE card_id = ?').get(r) as { status: string }).status, 'unknown')
+  assert.equal(calls3, 0)
 }
 
 // HTTP + WebSocket end to end.

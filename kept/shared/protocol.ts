@@ -23,8 +23,9 @@ export type CardView = {
 }
 export type UndoView = { type: 'undo'; cardId: string; head: string; label: string; ms: number }
 export type DeskView = { type: 'desk'; head: string; items: Action[] }
-export type ErrorView = { type: 'error'; text: string }
-export type View = AmbientView | CardView | UndoView | DeskView | ErrorView
+// One dim line: errors ("! Offline · retrying") and confirmations ("√ Sent to Sam · 10:04").
+export type NoticeView = { type: 'notice'; text: string }
+export type View = AmbientView | CardView | UndoView | DeskView | NoticeView
 
 export type ClientMsg =
   | { t: 'hello'; mode: Mode; launch: string; sdk: string; tz: string }

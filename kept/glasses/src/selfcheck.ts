@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { OsEventTypeList as E, validateEvenHubPageContainer, type EvenHubEvent } from '@evenrealities/even_hub_sdk'
 import type { CardView } from '../../shared/protocol.ts'
 import { FRAME } from '../../shared/protocol.ts'
-import { ambientPage, cardPage, deskPage, errorPage, pairPage, shapeOf, toContainer, undoPage, type Page } from './layouts.ts'
+import { ambientPage, cardPage, deskPage, noticePage, pairPage, shapeOf, toContainer, undoPage, type Page } from './layouts.ts'
 import { capBytes, fit, lines, LINE, PAD } from './fit.ts'
 import { route } from './input.ts'
 import { frame, levelGlyph, ring } from './audio.ts'
@@ -20,7 +20,7 @@ const pages: Page[] = [
   pairPage('482913', 'kept.example.com'),
   ambientPage({ type: 'ambient', mode: 'ears', context: 'Coffee with Sam Okafor and Priya from Acme Ventures', waiting: 2, errands: 1 }, '▂▅▃', null),
   ambientPage({ type: 'ambient', mode: 'mark', context: 'Between', waiting: 0, errands: 0 }, '▁▁▁', 'Listening ━━──'),
-  errorPage('! Offline · retrying', 'paused'),
+  noticePage('! Offline · retrying', 'paused'),
   cardPage(card, 'ears', null),
   cardPage({ ...card, say: "Noon's taken. 3:40?", flags: [] }, 'ears', 'Listening ━━──'),
   undoPage({ type: 'undo', cardId: 'c1', head: 'Telegram → Sam', label: 'Sending to Sam', ms: 5000 }, 2500, 'ears'),

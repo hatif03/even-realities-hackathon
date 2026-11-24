@@ -53,7 +53,7 @@ export function ambientPage(v: AmbientView, meter: string, listening: string | n
   }
 }
 
-export function errorPage(message: string, mode: Mode): Page {
+export function noticePage(message: string, mode: Mode): Page {
   return ambientPage({ type: 'ambient', mode, context: '', waiting: 0, errands: 0 }, '', fitOne(message))
 }
 

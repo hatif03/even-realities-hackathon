@@ -2,6 +2,7 @@ import type { WebSocket } from 'ws'
 import type { ClientMsg, Mode, ServerMsg, View } from '../../shared/protocol.ts'
 import { FRAME } from '../../shared/protocol.ts'
 import type { Db } from './db.ts'
+import type { Desk } from './desk.ts'
 import { openLiveStt, pushUtterance, type LiveStt, type Role, type Utterance } from './ears.ts'
 
 export type Session = {
@@ -14,20 +15,17 @@ const STT_RETRY_MS = 30_000
 const ROLES: Role[] = ['unknown', 'self', 'other']
 
 // One connected pair of glasses (PRD §5.8, §6.2). Holds the RAM-only transcript and the STT stream.
-export function runSession(ws: WebSocket, device: { id: string; mode: string }, db: Db): Session {
+export function runSession(ws: WebSocket, device: { id: string; mode: string }, db: Db, desk: Desk): Session {
   let mode = (['ears', 'mark', 'paused'].includes(device.mode) ? device.mode : 'ears') as Mode
   const transcript: Utterance[] = []
   const key = process.env.DEEPGRAM_API_KEY
   let stt: LiveStt | null = null
   let sttDownUntil = 0
   let frameRole: Role = 'unknown'
-  let view: View = ambient()
-
-  function ambient(): View {
-    return { type: 'ambient', mode, context: 'Between', waiting: 0, errands: 0 }
-  }
+  let view: View = desk.view()
   const send = (m: ServerMsg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m))
-  const show = (v: View) => send({ t: 'view', view: (view = v) })
+  // Desk views are per user; the ambient mode is this device's.
+  const show = (v: View) => send({ t: 'view', view: (view = v.type === 'ambient' ? { ...v, mode } : v) })
 
   function onUtterance(text: string, role: Role = frameRole) {
     const now = Date.now()
@@ -42,8 +40,8 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
       console.warn(`[stt] ${why}; retry in 30 s`)
       stt = null
       sttDownUntil = Date.now() + STT_RETRY_MS
-      show({ type: 'error', text: '! Transcription down · Mark only' })
-      setTimeout(() => view.type === 'error' && show(ambient()), STT_RETRY_MS)
+      show({ type: 'notice', text: '! Transcription down · Mark only' })
+      setTimeout(() => view.type === 'notice' && show(desk.view()), STT_RETRY_MS)
     })
   }
 
@@ -54,7 +52,7 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
       stt?.close()
       stt = null
     }
-    if (view.type === 'ambient') show(ambient())
+    if (view.type === 'ambient') show(desk.view())
   }
 
   ws.on('message', (data, isBinary) => {
@@ -80,7 +78,7 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
     switch (msg.t) {
       case 'hello':
         if (msg.mode !== mode) setMode(msg.mode)
-        show(ambient())
+        show(desk.view())
         break
       case 'mode':
         setMode(msg.mode)
@@ -92,7 +90,8 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
         console.log(`[input] ${msg.kind} on ${msg.layout} from source ${msg.source}`)
         break
       case 'action':
-        console.log(`[action] ${msg.actionId} on ${msg.cardId} v${msg.version}`) // Wed (T-13): approvals
+        console.log(`[action] ${msg.actionId} on ${msg.cardId} v${msg.version}`)
+        desk.act(msg.cardId, msg.actionId, msg.version, 'lens')
         break
       default:
         console.log(`[msg] ${msg.t}`)

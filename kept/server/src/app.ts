@@ -5,6 +5,7 @@ import { CLOSE_UNPAIRED } from '../../shared/protocol.ts'
 import type { Db } from './db.ts'
 import { confirmPairing, deviceForToken, pairingStatus, startPairing } from './pairing.ts'
 import { runSession, type Session } from './session.ts'
+import { createDesk } from './desk.ts'
 
 const PAIR_PAGE = readFileSync(new URL('../web/pair.html', import.meta.url), 'utf8')
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization' }
@@ -20,6 +21,7 @@ async function readJson(req: IncomingMessage, limit = 10_000): Promise<any> {
 
 export function createApp(db: Db) {
   const sessions = new Set<Session>()
+  const desk = createDesk(db, (v) => sessions.forEach((s) => s.show(v)))
 
   const server = createServer(async (req, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://local')
@@ -43,6 +45,10 @@ export function createApp(db: Db) {
         sessions.forEach((s) => s.inject(String(text), role))
         return json(200, { delivered: sessions.size })
       }
+      if (route === 'POST /dev/card' && dev) {
+        const { card, approval } = await readJson(req)
+        return json(200, { id: desk.add(card, approval) })
+      }
       if (route === 'POST /dev/view' && dev) {
         const { view } = await readJson(req)
         sessions.forEach((s) => s.show(view))
@@ -62,11 +68,11 @@ export function createApp(db: Db) {
     const device = deviceForToken(db, url.searchParams.get('token'))
     wss.handleUpgrade(req, socket, head, (ws) => {
       if (!device) return ws.close(CLOSE_UNPAIRED, 'unpaired')
-      const session = runSession(ws, device, db)
+      const session = runSession(ws, device, db, desk)
       sessions.add(session)
       ws.on('close', () => sessions.delete(session))
     })
   })
 
-  return { server, sessions }
+  return { server, sessions, desk }
 }
