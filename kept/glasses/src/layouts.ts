@@ -2,7 +2,7 @@
 // different shape → rebuildPageContainer. Nothing here touches the bridge or the DOM.
 import { ImageContainerProperty, ListContainerProperty, ListItemContainerProperty, MenuContainerProperty, MenuItemProperty, TextContainerProperty } from '@evenrealities/even_hub_sdk'
 import type { AmbientView, CardView, DeskView, Mode, UndoView } from '../../shared/protocol.ts'
-import { fit, fitOne, width, H, INNER, PAD, W } from './fit.ts'
+import { capBytes, fit, fitOne, width, H, INNER, PAD, W } from './fit.ts'
 
 export type TextPart = { kind: 'text'; id: number; name: string; x: number; y: number; w: number; h: number; z: number; color?: number; capture?: boolean; content: string }
 export type ListPart = { kind: 'list'; id: number; name: string; x: number; y: number; w: number; h: number; z: number; items: string[] }
@@ -28,7 +28,7 @@ function menu(mode: Mode) {
 const text = (id: number, name: string, y: number, h: number, z: number, content: string, color?: number): TextPart =>
   ({ kind: 'text', id, name, x: 0, y, w: W, h, z, color, content })
 const actions = (y: number, items: string[]): ListPart =>
-  ({ kind: 'list', id: 4, name: 'actions', x: 0, y, w: W, h: H - y, z: 1, items: items.map((i) => fitOne(i, INNER - 24)) })
+  ({ kind: 'list', id: 4, name: 'actions', x: 0, y, w: W, h: H - y, z: 1, items: items.map((i) => capBytes(fitOne(i, INNER - 24))) })
 
 export function pairPage(code: string, host: string): Page {
   const pretty = `${code.slice(0, 3)} ${code.slice(3)}`

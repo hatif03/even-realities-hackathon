@@ -5,7 +5,7 @@ import { OsEventTypeList as E, validateEvenHubPageContainer, type EvenHubEvent }
 import type { CardView } from '../../shared/protocol.ts'
 import { FRAME } from '../../shared/protocol.ts'
 import { ambientPage, cardPage, deskPage, errorPage, pairPage, shapeOf, toContainer, undoPage, type Page } from './layouts.ts'
-import { fit, lines, LINE, PAD } from './fit.ts'
+import { capBytes, fit, lines, LINE, PAD } from './fit.ts'
 import { route } from './input.ts'
 import { frame, levelGlyph, ring } from './audio.ts'
 
@@ -41,7 +41,7 @@ for (const page of pages) {
       assert.ok(p.content.length <= 1000, `${p.name} too long`)
       assert.ok(lines(p.content) * LINE <= p.h - 2 * PAD + 1 || p.name === 'capture', `${page.layout}/${p.name} overflows: ${JSON.stringify(p.content)}`)
     }
-    if (p.kind === 'list') assert.ok(p.items.length <= 20 && p.items.every((i) => i.length <= 64), `${p.name} items`)
+    if (p.kind === 'list') assert.ok(p.items.length <= 20 && p.items.every((i) => new TextEncoder().encode(i).length <= 63), `${p.name} items ≤ 63 bytes`)
   }
   for (const m of page.menu ?? []) assert.ok(new TextEncoder().encode(m.name).length <= 16, `menu label ${m.name}`)
 }
@@ -57,6 +57,8 @@ assert.equal(shapeOf(cardPage(card, 'ears', null)), shapeOf(cardPage(card, 'ears
 
 // ── Fitting ──────────────────────────────────────────────────────────────────────
 assert.equal(fit('short', 2), 'short')
+assert.ok(new TextEncoder().encode(capBytes('√ '.repeat(40))).length <= 63)
+assert.equal(capBytes('Send'), 'Send')
 const cut = fit(long.repeat(3), 2)
 assert.ok(lines(cut) <= 2 && cut.endsWith('…'))
 

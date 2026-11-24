@@ -36,10 +36,16 @@ export function createApp(db: Db) {
         const result = confirmPairing(db, String((await readJson(req)).code ?? ''))
         return json(result === 'ok' ? 200 : result === 'locked' ? 429 : 400, { result })
       }
-      // Development hook: inject an utterance as if it were heard (until a Deepgram key exists).
-      if (route === 'POST /dev/say' && process.env.DEBUG_TOKEN && req.headers.authorization === `Bearer ${process.env.DEBUG_TOKEN}`) {
+      // Development hooks, behind DEBUG_TOKEN: inject heard speech, or push a view to every lens.
+      const dev = Boolean(process.env.DEBUG_TOKEN) && req.headers.authorization === `Bearer ${process.env.DEBUG_TOKEN}`
+      if (route === 'POST /dev/say' && dev) {
         const { text, role } = await readJson(req)
         sessions.forEach((s) => s.inject(String(text), role))
+        return json(200, { delivered: sessions.size })
+      }
+      if (route === 'POST /dev/view' && dev) {
+        const { view } = await readJson(req)
+        sessions.forEach((s) => s.show(view))
         return json(200, { delivered: sessions.size })
       }
       json(404, { error: 'not found' })

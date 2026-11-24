@@ -91,6 +91,9 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
       case 'input':
         console.log(`[input] ${msg.kind} on ${msg.layout} from source ${msg.source}`)
         break
+      case 'action':
+        console.log(`[action] ${msg.actionId} on ${msg.cardId} v${msg.version}`) // Wed (T-13): approvals
+        break
       default:
         console.log(`[msg] ${msg.t}`)
     }

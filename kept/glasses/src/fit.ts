@@ -25,3 +25,12 @@ export function fit(text: string, max: number, width = INNER): string {
 
 // One line, by pixel budget.
 export const fitOne = (text: string, px = INNER) => (width(text) <= px ? text : pxTruncate(text, px))
+
+// List items: the simulator caps them at 63 bytes (UTF-8), so "→" and "√" count as 3 each.
+export function capBytes(text: string, max = 63): string {
+  const enc = new TextEncoder()
+  if (enc.encode(text).length <= max) return text
+  let out = text
+  while (enc.encode(out + '…').length > max) out = out.slice(0, -1)
+  return out.trimEnd() + '…'
+}

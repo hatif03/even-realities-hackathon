@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "check": "node src/selfcheck.ts",
     "typecheck": "tsc --noEmit",
-    "simulate": "evenhub-simulator http://localhost:5173",
+    "simulate": "node node_modules/@evenrealities/evenhub-simulator/bin/index.js http://localhost:5173 --automation-port 9898",
     "pack": "npm run build && evenhub pack app.json dist -o kept.ehpk --sdk-ver 0.0.16"
   },
   "dependencies": {
