@@ -179,13 +179,13 @@ Collapse files freely. This layout is a map, not a mandate. The workspace's `gar
 | G-11 | Every page sets `zOrderIndex` on **all** containers, unique per page. Exactly **one** container has `isEventCapture: 1`. At most 8 text/list + 4 image containers, `containerTotalNum` 1–12 | P0 |
 | G-12 | Brightness hierarchy via `textColor` (0–4): action 4, say-line 4, detail 3, head 2, source 2, ambient status 1. Lists have no per-item brightness | P0 |
 | G-13 | `textContainerUpgrade` at most **4 Hz per container** (throttle to the latest value, dropping intermediate ones). Never more than one image send in flight. `rebuildPageContainer` only when the layout or list items change | P0 |
-| G-14 | Text containers have `content` ≤ 1000 characters on create/rebuild and ≤ 2000 on upgrade. Menu `itemName` ≤ 32 UTF-8 bytes (target ≤ 16 ASCII characters) | P0 |
-| G-15 | **Glyph whitelist** (render-tested Tue on the simulator; verify on hardware): `● ○ ━ ─ ▁ ▂ ▃ ▅ ▇ ▓ ░ ▒ ▶ ▲ ▼ · … ✓ !` and ASCII. No emoji. If a glyph fails, substitute `✓→+`, `●→*`, `━→=` | P0 |
+| G-14 | Text containers have `content` ≤ 1000 characters on create/rebuild and ≤ 2000 on upgrade. Menu `itemName` ≤ 32 UTF-8 bytes (target ≤ 16 ASCII characters). **List items ≤ 63 UTF-8 bytes** (simulator 0.7.3+; `→` and `√` count as 3) | P0 |
+| G-15 | **Glyph whitelist, verified 24 Nov against the firmware font table** (`@evenrealities/pretext` `getAdvW`): renders `● ○ ━ ─ ▁ ▂ ▃ ▄ ▅ ▆ ▇ █ ▒ ▶ ▲ ▼ ◀ → · … √ ■ □ ★ ‖ × !` and ASCII. **Missing (zero width, silently dropped): `✓ ✔ ▓ ░ ☐ ☑ ♦ ↵ ⏸ ✕`.** "Done" is `√`. The glasses self-check fails if a layout uses a missing glyph | P0 |
 | G-16 | The lens is never blank after first render. Errors render a dim status line (L7), never a cleared screen | P0 |
 
 ### 5.3 Layouts
 
-IDs are stable per layout. Coordinates are in px. `z` = `zOrderIndex`. `cap` = `isEventCapture`. Text padding is 4 unless noted. Heights assume 27 px lines plus padding (**verify** list row height on Tue and adjust `actions.height`).
+IDs are stable per layout. Coordinates are in px. `z` = `zOrderIndex`. `cap` = `isEventCapture`. Text padding is 4 unless noted. Heights assume 27 px lines plus padding (**verify** list row height on Tue and adjust `actions.height`). **Measured on simulator 0.9.5 (24 Nov): list rows are ~40 px apart, so a 128 px list shows 3 rows; the 4th is reached by scrolling. Put the most important actions first.**
 
 **L0 Pairing**
 
@@ -279,7 +279,7 @@ The strip is rendered by the plugin from `card.strip = {day, from:"09:00", to:"1
 
 - `action` reads `Sending to Sam  ━━━━━━━━──`. The bar drains with 5 upgrades over 5 s.
 - `actions` = `[Undo]`.
-- At 5 s the server confirms and the plugin upgrades `action` to `Sent ✓ 10:04`, holds 1.5 s, then returns to Ambient or the next card.
+- At 5 s the server confirms and the plugin upgrades `action` to `Sent √ 10:04`, holds 1.5 s, then returns to Ambient or the next card.
 
 **L6 Desk / Wrap up**
 
@@ -289,7 +289,7 @@ The strip is rendered by the plugin from `card.strip = {day, from:"09:00", to:"1
 | 4 | `items` | list | 0,36,576,252 | 1 | 1 | — |
 
 - `head` = `Coffee w/ Sam · 14 min · 2 done · 1 held`.
-- Items are one line each (`✓ One-pager → Sam`, `· Intro to Priya — held`). Clicking a held item opens its card.
+- Items are one line each (`√ One-pager → Sam`, `· Intro to Priya — held`). Clicking a held item opens its card.
 - The last item is `Send recap to Telegram`.
 
 **L7 Error** reuses L1 with `status` = `! Offline · retrying` / `! Google: reconnect at <host>/pair` / `! Mic unavailable · Phone mic`.
@@ -571,7 +571,7 @@ Prompt rules (every agent prompt):
 | ID | Requirement | P |
 | --- | --- | --- |
 | S-30 | An Approval stores the **exact payload** (recipient addresses/chat IDs, full text, attachments/links, event times). The lens and bot render from that payload. The Executor sends that payload and nothing else | P0 |
-| S-31 | **Version check:** `approve`, `edit` and `drop` carry `version`. A mismatch is rejected and the client re-rendered. The lens and the bot can both decide; the first valid decision wins, and the other surface updates (`Sent from glasses ✓` / `Sent from Telegram ✓`) | P0 |
+| S-31 | **Version check:** `approve`, `edit` and `drop` carry `version`. A mismatch is rejected and the client re-rendered. The lens and the bot can both decide; the first valid decision wins, and the other surface updates (`Sent from glasses √` / `Sent from Telegram √`) | P0 |
 | S-32 | **Draft Doc sync:** every text approval also creates `/Kept/drafts/<id> · <channel> → <name>` (a Google Doc whose body is exactly the text). On approve, the Executor re-reads the Doc. If the text differs from the payload, it **does not send**. It updates the payload (version+1), re-renders the card/bot message with the new text, and requires another tap. Drafts are moved to `/Kept/drafts/sent/` after sending | P0 |
 | S-33 | **Undo window:** 5 s in `holding`. The send executes at `send_at`. `undo` before that → `pending` (card returns) | P0 |
 | S-34 | **Idempotency:** `idem_key` = hash(approvalId, version). The Executor records the result before marking sent. On restart, `executing` items are reconciled (Telegram: check the last message in the chat; Gmail: search `rfc822msgid`) | P0 |
@@ -594,7 +594,7 @@ Telegram → Sam Okafor
 [ Send ] [ Edit ] [ Drop ]
 ```
 
-`callback_data` = `ap:<approvalId>:<version>:<send|edit|drop|undo|review>` (≤ 64 bytes). `Edit` replies with a link to the draft Doc and, in the Mini App, an inline editor. After `Send` the message is edited to `Sending… [ Undo ]` for 5 s, then `Sent ✓ 10:04`.
+`callback_data` = `ap:<approvalId>:<version>:<send|edit|drop|undo|review>` (≤ 64 bytes). `Edit` replies with a link to the draft Doc and, in the Mini App, an inline editor. After `Send` the message is edited to `Sending… [ Undo ]` for 5 s, then `Sent √ 10:04`.
 
 ### 6.8 Watchers and cron
 
@@ -868,7 +868,7 @@ Times are Dubai. Each task has an ID, priority and done check. **Cut line: Thu 2
 | | T-03 | Glyph/width/list-row test page (G-10/G-15). Record the results in the README | P0 | Screenshot via automation API |
 | | T-04 | Server skeleton: Fastify, SQLite, `/health`, WS with device token, pairing (L0) | P0 | Simulator pairs and reaches L1 |
 | | T-05 | Audio: frames → WS → Deepgram → transcript in the server log (dev only, redacted in prod) | P0 | Spoken sentence appears |
-| | T-06 | Google OAuth + Telegram login on `/pair`; tokens encrypted | P0 | `/health` shows google ✓ telegram ✓ |
+| | T-06 | Google OAuth + Telegram login on `/pair`; tokens encrypted | P0 | `/health` shows google √ telegram √ |
 | | T-07 | Kept Drive bootstrap (§8.1) + `seed.ts` | P0 | `/Kept` visible on the phone's Drive app |
 | | T-08 | **Background:** create the runner sandbox VM; Node 22 + `npx playwright install --with-deps chromium`; runner skeleton with `navigate` + `snapshot` (R-1…R-4) | P1 | `snapshot` of the demo form returns refs |
 | **Wed 25** | T-10 | Detector + benchmark harness (§15 BENCH) | P0 | P/R printed |
@@ -918,7 +918,7 @@ Run the simulator with `--automation-port 9898 --aid <virtual cable>`. Play scri
 | E2E-3 | Mark only; play a vague promise; click on Ambient | A card appears from the buffer; nothing was streamed before the click (server log) |
 | E2E-4 | Long press, play "What did Sam say about the round?", release | L4 streams an answer mentioning $4M and mid-Dec; source `Sam · Telegram · 21 Nov` |
 | E2E-5 | Menu `Wrap up` | Meeting doc and Sam's person doc updated; Ledger rows in `I owe` / `Owed to me`; edit a Ledger status to `done` → the Desk drops it within 60 s |
-| E2E-6 | Disconnect the plugin; create an approval; press `Send` in the bot | Popup arrives; send works; reconnecting the plugin shows `Sent from Telegram ✓` and no duplicate |
+| E2E-6 | Disconnect the plugin; create an approval; press `Send` in the bot | Popup arrives; send works; reconnecting the plugin shows `Sent from Telegram √` and no duplicate |
 | E2E-7 | Edit a draft Doc on the laptop, then tap Send on the lens | The first tap re-renders with the new text and doesn't send; the second tap sends the edited text |
 | E2E-9 (P1) | Ask "register me for the side event" → errand runs → commit gate stops before *Submit* → lens card `ERRAND · forms.gle` → `Allow once` | The form response exists; `ERRAND DONE` card; Doc with the final screenshot in `/Kept/errands/`; Ledger row. Deny instead → no response submitted |
 | E2E-8 (P1) | Intro: "I'll intro you to Priya" → Ask Priya → Priya replies "sure" → Create group | Group `Sam <> Priya` exists with both members (or invite link DM) |

@@ -183,18 +183,18 @@ The glasses have no speaker. **The wearer is the speaker.** The line between the
 ```
 Sending to Sam  ━━━━━━━━──
 ```
-Five upgrades over 5 s, then `Sent ✓ 10:04` at brightness 2, fading to 1. The server holds the send for those 5 s. A click cancels it.
+Five upgrades over 5 s, then `Sent √ 10:04` at brightness 2, fading to 1. The server holds the send for those 5 s. A click cancels it.
 
 **Wrap up.**
 ```
 Coffee w/ Sam · 14 min
-✓ One-pager → Sam (Telegram)
-✓ Invite Thu 15:40
+√ One-pager → Sam (Telegram)
+√ Invite Thu 15:40
 · Intro to Priya (Acme) — held
 > Send recap to Telegram
   Done
 ```
-Check every glyph (`● ✓ ━ ─ ▓ ░ ▒ ▁▂▃▅▇`) in the firmware font on Tuesday. The docs list block and box glyphs as reliable. `✓` is unverified, so fall back to `+` if it doesn't render.
+Check every glyph (`● √ ━ ─ ▓ ░ ▒ ▁▂▃▅▇`) in the firmware font on Tuesday. The docs list block and box glyphs as reliable. `√` is unverified, so fall back to `+` if it doesn't render.
 
 ### Privacy as a feature (TVM's thesis is "privacy and freedom")
 
@@ -321,7 +321,7 @@ Priya replies "sure" → a new card: `Create group Sam <> Priya?` → tap → **
 | --- | --- | --- |
 | Glasses on, Kept open | The card arrives on the lens (the rebuild flicker is the alert) | Ring/temple click on `Send` → 5 s undo bar → sent |
 | Glasses off, or Kept closed | **@KeptBot message** on your phone/watch with the exact content and inline buttons `Send · Edit · Drop`. Telegram's notification is the popup the glasses platform can't give us | Button → same 5 s undo (an `Undo` button) → sent |
-| Both | The first answer wins. The other one updates to `Sent from glasses ✓` | |
+| Both | The first answer wins. The other one updates to `Sent from glasses √` | |
 
 **The line between auto and approval:** *anything another person will see needs your tap. Anything only you will see doesn't.* Writing to `/Kept` in your Drive, a private hold on your own calendar and a reminder to yourself all run automatically. Messages, invites, intros and sharing a file always ask. You can move a line in the `rules` doc ("always ask before holds" or "auto-hold is fine").
 
