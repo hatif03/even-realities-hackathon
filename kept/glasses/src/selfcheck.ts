@@ -1,0 +1,93 @@
+// `npm run check` (Node 24 runs this file directly): every layout against the SDK's own validator and
+// the firmware limits, input routing, text fitting and audio framing. No simulator needed.
+import assert from 'node:assert/strict'
+import { OsEventTypeList as E, validateEvenHubPageContainer, type EvenHubEvent } from '@evenrealities/even_hub_sdk'
+import type { CardView } from '../../shared/protocol.ts'
+import { FRAME } from '../../shared/protocol.ts'
+import { ambientPage, cardPage, deskPage, errorPage, pairPage, shapeOf, toContainer, undoPage, type Page } from './layouts.ts'
+import { fit, lines, LINE, PAD } from './fit.ts'
+import { route } from './input.ts'
+import { frame, levelGlyph, ring } from './audio.ts'
+
+// ── Layouts ──────────────────────────────────────────────────────────────────────
+const long = 'Send Sam Okafor the portfolio support one-pager and the seed deck before Friday, with the data room link and a note about the pilot'
+const card: CardView = {
+  type: 'card', kind: 'promise', id: 'c1', version: 1, head: 'YOU SAID · 8s ago', action: long,
+  detail: 'Telegram → Sam Okafor\n+ One-pager.pdf (Drive)', actions: [{ id: 'send', label: 'Send' }, { id: 'edit', label: 'Edit by voice' }, { id: 'later', label: 'Later' }, { id: 'drop', label: 'Drop' }],
+  flags: ['newRecipient'], position: { i: 1, n: 2 },
+}
+const pages: Page[] = [
+  pairPage('482913', 'kept.example.com'),
+  ambientPage({ type: 'ambient', mode: 'ears', context: 'Coffee with Sam Okafor and Priya from Acme Ventures', waiting: 2, errands: 1 }, '▂▅▃', null),
+  ambientPage({ type: 'ambient', mode: 'mark', context: 'Between', waiting: 0, errands: 0 }, '▁▁▁', 'Listening ━━──'),
+  errorPage('! Offline · retrying', 'paused'),
+  cardPage(card, 'ears', null),
+  cardPage({ ...card, say: "Noon's taken. 3:40?", flags: [] }, 'ears', 'Listening ━━──'),
+  undoPage({ type: 'undo', cardId: 'c1', head: 'Telegram → Sam', label: 'Sending to Sam', ms: 5000 }, 2500, 'ears'),
+  deskPage({ type: 'desk', head: 'Coffee w/ Sam · 14 min · 2 done', items: [{ id: 'a', label: '√ One-pager → Sam' }, { id: 'b', label: '· Intro to Priya — held' }] }, 'ears'),
+]
+
+for (const page of pages) {
+  const c = toContainer(page)
+  const res = validateEvenHubPageContainer(c)
+  assert.ok(res.valid, `${page.layout}: ${!res.valid && res.message}`)
+  assert.ok(c.containerTotalNum >= 1 && c.containerTotalNum <= 12, page.layout)
+  assert.ok(c.textObject.length + c.listObject.length <= 8 && c.imageObject.length <= 4, page.layout)
+  const captures = [...c.textObject, ...c.listObject].filter((x) => x.isEventCapture === 1)
+  assert.equal(captures.length, 1, `${page.layout}: exactly one capture container`)
+  for (const p of page.parts) {
+    assert.ok(p.name.length <= 16 && p.x + p.w <= 576 && p.y + p.h <= 288, `${page.layout}/${p.name} geometry`)
+    if (p.kind === 'text') {
+      assert.ok(p.content.length <= 1000, `${p.name} too long`)
+      assert.ok(lines(p.content) * LINE <= p.h - 2 * PAD + 1 || p.name === 'capture', `${page.layout}/${p.name} overflows: ${JSON.stringify(p.content)}`)
+    }
+    if (p.kind === 'list') assert.ok(p.items.length <= 20 && p.items.every((i) => i.length <= 64), `${p.name} items`)
+  }
+  for (const m of page.menu ?? []) assert.ok(new TextEncoder().encode(m.name).length <= 16, `menu label ${m.name}`)
+}
+// Firmware-font gaps found 24 Nov: U+2713 ✓, ▓, ░ have no glyph and would vanish on the lens.
+for (const page of pages) for (const p of page.parts) assert.ok(!/[✓✔▓░]/.test(JSON.stringify(p)), `${page.layout} uses a glyph the firmware lacks`)
+
+// Meter ticks only change text → same shape → upgrade, not rebuild. A new card version → rebuild.
+const a1 = ambientPage({ type: 'ambient', mode: 'ears', context: 'Between', waiting: 0, errands: 0 }, '▁▁▁', null)
+const a2 = ambientPage({ type: 'ambient', mode: 'ears', context: 'Between', waiting: 0, errands: 0 }, '▅▇▃', null)
+assert.equal(shapeOf(a1), shapeOf(a2))
+assert.notEqual(shapeOf(cardPage(card, 'ears', null)), shapeOf(cardPage({ ...card, version: 2 }, 'ears', null)))
+assert.equal(shapeOf(cardPage(card, 'ears', null)), shapeOf(cardPage(card, 'ears', 'Listening ━━──')), 'PTT only changes text')
+
+// ── Fitting ──────────────────────────────────────────────────────────────────────
+assert.equal(fit('short', 2), 'short')
+const cut = fit(long.repeat(3), 2)
+assert.ok(lines(cut) <= 2 && cut.endsWith('…'))
+
+// ── Input routing ────────────────────────────────────────────────────────────────
+const ev = (e: Partial<EvenHubEvent>) => route(e as EvenHubEvent)
+assert.deepEqual(ev({ sysEvent: {} as never }), { k: 'click', index: 0, source: 0 }, 'tap arrives with eventType undefined')
+assert.deepEqual(ev({ listEvent: { currentSelectItemIndex: 2 } as never }), { k: 'click', index: 2, source: 0 })
+assert.deepEqual(ev({ listEvent: {} as never }), { k: 'click', index: 0, source: 0 }, 'index 0 is omitted on the wire')
+assert.equal(ev({ textEvent: { eventType: E.DOUBLE_CLICK_EVENT } as never })?.k, 'exit')
+assert.equal(ev({ sysEvent: { eventType: E.LONG_PRESS_EVENT, eventSource: 2 } as never })?.source, 2, 'ring source kept')
+assert.equal(ev({ sysEvent: { eventType: E.LONG_PRESS_RELEASE_EVENT } as never })?.k, 'longEnd')
+assert.deepEqual(ev({ textEvent: { eventType: E.SCROLL_BOTTOM_EVENT } as never }), { k: 'scroll', dir: 'down', source: 0 })
+assert.deepEqual(ev({ menuItemClickEvent: { itemID: 4 } as never }), { k: 'menu', id: 4, source: 0 })
+assert.equal(ev({ audioEvent: { audioPcm: new Uint8Array(4) } as never }), null, 'audio is not a tap')
+assert.equal(ev({ sysEvent: { eventType: E.FOREGROUND_ENTER_EVENT } as never }), null, 'menu overlay is not an exit')
+assert.equal(ev({ sysEvent: { eventType: E.SYSTEM_EXIT_EVENT } as never })?.k, 'closed')
+
+// ── Audio ────────────────────────────────────────────────────────────────────────
+const tone = (amp: number) => {
+  const b = new Uint8Array(3200)
+  const v = new DataView(b.buffer)
+  for (let i = 0; i < 1600; i++) v.setInt16(i * 2, Math.round(amp * Math.sin(i / 3)), true)
+  return b
+}
+assert.equal(levelGlyph(tone(0)), '▁')
+assert.equal(levelGlyph(tone(30000)), '▇')
+assert.deepEqual([...frame([FRAME.stream, 1, 0], new Uint8Array([9, 9]))], [1, 1, 0, 9, 9])
+const r = ring(3)
+for (let i = 0; i < 5; i++) r.push(new Uint8Array([i]))
+assert.equal(r.size, 3)
+assert.deepEqual([...r.drain()], [2, 3, 4], 'keeps the newest 30 s only')
+assert.equal(r.size, 0)
+
+console.log(`glasses selfcheck: ok (${pages.length} layouts valid)`)

@@ -1,0 +1,19 @@
+/* Phone-side companion page; the lens is drawn through the SDK, not CSS. */
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #232323;
+  color: #e5e5e5;
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+#app {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 24px;
+  white-space: pre-wrap;
+  font-family: ui-monospace, monospace;
+  color: #7ee787;
+}
