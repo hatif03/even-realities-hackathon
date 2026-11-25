@@ -78,6 +78,7 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
     switch (msg.t) {
       case 'hello':
         if (msg.mode !== mode) setMode(msg.mode)
+        desk.setTimeZone(msg.tz)
         show(desk.view())
         break
       case 'mode':

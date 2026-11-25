@@ -6,7 +6,8 @@ export type Flag = 'newRecipient' | 'externalShare' | 'forwardsInbound' | 'linkO
 export type Action = { id: string; label: string }
 export type Span = [string, string] // "HH:MM", "HH:MM"
 
-export type AmbientView = { type: 'ambient'; mode: Mode; context: string; waiting: number; errands: number }
+// quiet: in a conversation → one status line, faces clear. Otherwise the Glance: dot clock, next event, counts.
+export type AmbientView = { type: 'ambient'; mode: Mode; context: string; waiting: number; errands: number; quiet?: boolean; next?: { at: string; title: string } }
 export type CardView = {
   type: 'card'
   kind: 'promise' | 'schedule' | 'intro' | 'brief' | 'nudge' | 'reply' | 'recap' | 'errand'
@@ -24,7 +25,8 @@ export type CardView = {
 export type UndoView = { type: 'undo'; cardId: string; head: string; label: string; ms: number }
 export type DeskView = { type: 'desk'; head: string; items: Action[] }
 // One dim line: errors ("! Offline · retrying") and confirmations ("√ Sent to Sam · 10:04").
-export type NoticeView = { type: 'notice'; text: string }
+// `hero`: an optional dot-matrix word for moments that deserve it ("SENT").
+export type NoticeView = { type: 'notice'; text: string; hero?: string }
 export type View = AmbientView | CardView | UndoView | DeskView | NoticeView
 
 export type ClientMsg =

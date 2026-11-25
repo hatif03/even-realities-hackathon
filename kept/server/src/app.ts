@@ -2,12 +2,13 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFileSync } from 'node:fs'
 import { WebSocketServer } from 'ws'
 import { CLOSE_UNPAIRED } from '../../shared/protocol.ts'
+import { dotSvg } from '../../shared/dotfont.ts'
 import type { Db } from './db.ts'
 import { confirmPairing, deviceForToken, pairingStatus, startPairing } from './pairing.ts'
 import { runSession, type Session } from './session.ts'
 import { createDesk } from './desk.ts'
 
-const PAIR_PAGE = readFileSync(new URL('../web/pair.html', import.meta.url), 'utf8')
+const PAIR_PAGE = readFileSync(new URL('../web/pair.html', import.meta.url), 'utf8').replace('{{LOGO}}', dotSvg('KEPT', 5))
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization' }
 
 async function readJson(req: IncomingMessage, limit = 10_000): Promise<any> {

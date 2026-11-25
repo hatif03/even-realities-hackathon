@@ -3,30 +3,41 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#000000" />
   <title>Pair Kept</title>
   <style>
-    body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #111; color: #eee; display: grid; place-items: center; min-height: 100vh; }
-    main { width: min(420px, 90vw); }
-    h1 { font-size: 22px; margin: 0 0 8px; }
-    p { color: #aaa; margin: 0 0 20px; }
-    label { display: block; margin-bottom: 8px; }
-    input { width: 100%; box-sizing: border-box; font: 28px/1 ui-monospace, monospace; letter-spacing: 0.3em; padding: 12px; border-radius: 8px; border: 1px solid #444; background: #1b1b1b; color: #fff; }
-    button { margin-top: 12px; width: 100%; padding: 12px; font-size: 16px; border-radius: 8px; border: 0; background: #7ee787; color: #111; cursor: pointer; }
-    button:disabled { opacity: 0.5; cursor: default; }
-    #msg { margin-top: 16px; min-height: 1.5em; }
-    .ok { color: #7ee787; } .err { color: #ff7b72; }
+    :root { --ink: #ededed; --mute: #8a8a8a; --line: #222; --accent: #d71921; --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace; }
+    html, body { margin: 0; min-height: 100%; }
+    body { background: #000 radial-gradient(#1c1c1c 1px, transparent 1.2px) 0 0 / 14px 14px; color: var(--ink); font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; }
+    main { width: min(440px, 90vw); display: grid; gap: 22px; }
+    .logo { line-height: 0; }
+    .label { font: 11px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mute); }
+    h1 { font-size: 24px; font-weight: 500; margin: 0; letter-spacing: -0.01em; }
+    p { color: var(--mute); margin: 0; }
+    .card { border: 1px solid var(--line); border-radius: 16px; background: #050505; padding: 20px; display: grid; gap: 14px; }
+    input { width: 100%; box-sizing: border-box; font: 32px/1 var(--mono); letter-spacing: 0.32em; text-align: center; padding: 14px 8px; border-radius: 12px; border: 1px solid #333; background: #000; color: #fff; }
+    input:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
+    button { padding: 14px; font: 13px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; border-radius: 999px; border: 0; background: var(--ink); color: #000; cursor: pointer; }
+    button:disabled { opacity: 0.4; cursor: default; }
+    #msg { min-height: 1.5em; font-size: 15px; display: flex; gap: 10px; align-items: center; }
+    #msg i { width: 8px; height: 8px; border-radius: 50%; display: none; }
+    .ok i { display: block; background: #6dff8a; } .err i { display: block; background: var(--accent); }
   </style>
 </head>
 <body>
   <main>
-    <h1>Pair your glasses with Kept</h1>
-    <p>Open Kept on your glasses. Type the 6-digit code it shows.</p>
-    <form id="f">
-      <label for="code">Code</label>
+    <div class="logo">{{LOGO}}</div>
+    <div>
+      <div class="label">Step 1 of 3 · Glasses</div>
+      <h1>Pair your glasses</h1>
+    </div>
+    <p>Open Kept on your glasses. Type the 6-digit code shown on the lens.</p>
+    <form id="f" class="card">
+      <label class="label" for="code">Code</label>
       <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus />
       <button id="go" type="submit">Pair</button>
     </form>
-    <div id="msg" role="status" aria-live="polite"></div>
+    <div id="msg" role="status" aria-live="polite"><i></i><span></span></div>
   </main>
   <script>
     const form = document.getElementById('f'), msg = document.getElementById('msg'), go = document.getElementById('go')
@@ -36,7 +47,7 @@
       const res = await fetch('/pair/confirm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: form.code.value }) })
       const { result } = await res.json().catch(() => ({}))
       msg.className = result === 'ok' ? 'ok' : 'err'
-      msg.textContent = result === 'ok' ? 'Paired. Your glasses will continue on their own.'
+      msg.querySelector('span').textContent = result === 'ok' ? 'Paired. Your glasses continue on their own.'
         : result === 'locked' ? 'Too many attempts. Wait a minute and try again.'
         : 'That code is wrong or expired. Tap the glasses for a new one.'
       go.disabled = result === 'ok'

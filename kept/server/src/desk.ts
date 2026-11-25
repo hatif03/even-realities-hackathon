@@ -15,7 +15,6 @@ export type NewApproval = { kind: string; payload: unknown; label: string }
 type CardRow = { id: string; view_json: string; status: string; approval_id: string | null }
 type ApprovalRow = { id: string; card_id: string; kind: string; payload_json: string; label: string; version: number; status: string; send_at: number | null }
 
-const hhmm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: process.env.KEPT_TZ || undefined })
 
 export function createDesk(
   db: Db,
@@ -26,7 +25,18 @@ export function createDesk(
   const noticeMs = opts.noticeMs ?? 1500
   const execute = opts.execute ?? runAdapter
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
-  let notice: { text: string; until: number } | null = null
+  let notice: { text: string; hero?: string; until: number } | null = null
+  // Times on the lens follow the glasses' time zone (sent on connect), falling back to KEPT_TZ.
+  let timeZone = process.env.KEPT_TZ || undefined
+  const hhmm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone })
+  function setTimeZone(tz: string) {
+    try {
+      new Intl.DateTimeFormat('en-GB', { timeZone: tz })
+      timeZone = tz
+    } catch {
+      /* unknown zone: keep the current one */
+    }
+  }
 
   const card = (id: string) => db.prepare('SELECT * FROM cards WHERE id = ?').get(id) as CardRow | undefined
   const approval = (id: string | null) => (id ? (db.prepare('SELECT * FROM approvals WHERE id = ?').get(id) as ApprovalRow | undefined) : undefined)
@@ -46,7 +56,7 @@ export function createDesk(
   // What the lens should show right now.
   function view(): View {
     const now = Date.now()
-    if (notice && now < notice.until) return { type: 'notice', text: notice.text }
+    if (notice && now < notice.until) return { type: 'notice', text: notice.text, ...(notice.hero ? { hero: notice.hero } : {}) }
     const holding = db.prepare("SELECT * FROM approvals WHERE status = 'holding' ORDER BY send_at LIMIT 1").get() as ApprovalRow | undefined
     if (holding) {
       const v = JSON.parse(card(holding.card_id)!.view_json) as CardView
@@ -75,7 +85,7 @@ export function createDesk(
     const result = await execute(a.kind, JSON.parse(a.payload_json))
     db.prepare('UPDATE approvals SET status = ?, result_json = ? WHERE id = ?').run(result.ok ? 'sent' : 'pending', JSON.stringify(result), id)
     if (result.ok) setCard(a.card_id, 'done')
-    notice = { text: result.ok ? `√ Sent · ${hhmm(Date.now())}` : `! Couldn't send · tap Send to retry`, until: Date.now() + noticeMs }
+    notice = { text: result.ok ? `√ Sent · ${hhmm(Date.now())}` : `! Couldn't send · tap Send to retry`, hero: result.ok ? 'SENT' : undefined, until: Date.now() + noticeMs }
     refresh()
     setTimeout(refresh, noticeMs)
   }
@@ -107,7 +117,7 @@ export function createDesk(
   for (const a of db.prepare("SELECT card_id FROM approvals WHERE status = 'executing'").all() as ApprovalRow[]) setCard(a.card_id, 'held')
   db.prepare("UPDATE approvals SET status = 'unknown' WHERE status = 'executing'").run()
 
-  return { add, act, view, refresh, stop: () => timers.forEach(clearTimeout) }
+  return { add, act, view, refresh, setTimeZone, stop: () => timers.forEach(clearTimeout) }
 }
 
 export type Desk = ReturnType<typeof createDesk>

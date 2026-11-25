@@ -1,7 +1,9 @@
 import './companion.css'
-import { AudioInputSource, CreateStartUpPageContainer, RebuildPageContainer, StartUpPageCreateResult, TextContainerUpgrade, waitForEvenAppBridge, type AudioEventPayload } from '@evenrealities/even_hub_sdk'
+import { AudioInputSource, CreateStartUpPageContainer, ImageRawDataUpdate, ImageRawDataUpdateResult, RebuildPageContainer, StartUpPageCreateResult, TextContainerUpgrade, waitForEvenAppBridge, type AudioEventPayload } from '@evenrealities/even_hub_sdk'
 import { CLOSE_UNPAIRED, FRAME, ROLE, type ClientMsg, type Mode, type ServerMsg, type View } from '../../shared/protocol.ts'
-import { ambientPage, cardPage, deskPage, noticePage, MENU, pairPage, shapeOf, toContainer, undoPage, type Page, type TextPart } from './layouts.ts'
+import { ambientPage, artKey, cardPage, deskPage, noticePage, MENU, pairPage, shapeOf, toContainer, undoPage, type ImagePart, type Page, type TextPart } from './layouts.ts'
+import { artPng } from './art.ts'
+import { renderCompanion } from './companion.ts'
 import { route, type Intent } from './input.ts'
 import { frame, levelGlyph, ring } from './audio.ts'
 
@@ -42,7 +44,7 @@ function pageNow(): Page {
     case 'desk':
       return deskPage(view, mode)
     case 'notice':
-      return noticePage(view.text, mode)
+      return noticePage(view, mode)
   }
 }
 
@@ -60,9 +62,11 @@ function draw() {
     const before = shown
     shown = next
     for (const p of next.parts) {
-      const old = before.parts.find((o) => o.id === p.id) as TextPart
-      if (p.kind === 'text' && (old.content !== p.content || old.color !== p.color)) upgrade(p.id)
+      const old = before.parts.find((o) => o.id === p.id)
+      if (p.kind === 'text' && old?.kind === 'text' && (old.content !== p.content || old.color !== p.color)) upgrade(p.id)
+      if (p.kind === 'image' && old?.kind === 'image' && artKey(old) !== artKey(p)) paint(p)
     }
+    mirror(next)
     return
   }
   shown = next
@@ -78,7 +82,20 @@ function draw() {
     if (!created) created = await bridge.rebuildPageContainer(new RebuildPageContainer(payload))
     if (!created) console.error('[ui] page could not be created', result)
   })
+  next.parts.forEach((p) => p.kind === 'image' && paint(p)) // images are created empty
   mirror(next)
+}
+
+// One image send at a time (SDK rule), skipped if the page changed before its turn.
+function paint(part: ImagePart) {
+  const gen = generation
+  queue(async () => {
+    if (gen !== generation) return
+    const png = await artPng(part.art, part.w, part.h)
+    if (gen !== generation) return
+    const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: part.id, containerName: part.name, imageData: png }))
+    if (result !== ImageRawDataUpdateResult.success) console.warn('[ui] image', part.name, result)
+  })
 }
 
 // Throttled per container; when the timer fires it sends whatever is newest.
@@ -96,12 +113,8 @@ function upgrade(id: number) {
   }, wait))
 }
 
-// Phone-side page shows what the lens shows (useful in the simulator and in the Even app).
-const companion = document.querySelector<HTMLElement>('#app')
-function mirror(page: Page) {
-  if (!companion) return
-  companion.textContent = page.parts.map((p) => (p.kind === 'text' ? p.content : p.kind === 'list' ? p.items.map((i) => `› ${i}`).join('\n') : '')).join('\n').trim()
-}
+// The phone-side companion page mirrors the lens and shows state (Even app WebView / simulator).
+const mirror = (page: Page) => renderCompanion(page, { mode, view, paired: Boolean(token), pairing: pair })
 
 // ── Audio (PRD §5.5) ───────────────────────────────────────────────────────────
 async function micOn() {
@@ -272,7 +285,7 @@ const unsubscribe = bridge.onEvenHubEvent((event) => {
   const intent = route(event)
   if (intent) onIntent(intent)
 })
-const ticker = setInterval(() => (view.type === 'undo' || ptt) && draw(), 500) // undo bar + "Listening" animation
+const ticker = setInterval(() => (view.type === 'undo' || view.type === 'ambient' || ptt) && draw(), 500) // undo bar + "Listening" animation
 window.addEventListener('beforeunload', shutdown)
 
 draw() // the startup page must exist before the glasses mic can open (G-5)

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { OsEventTypeList as E, validateEvenHubPageContainer, type EvenHubEvent } from '@evenrealities/even_hub_sdk'
 import type { CardView } from '../../shared/protocol.ts'
 import { FRAME } from '../../shared/protocol.ts'
-import { ambientPage, cardPage, deskPage, noticePage, pairPage, shapeOf, toContainer, undoPage, type Page } from './layouts.ts'
+import { ambientPage, artKey, cardPage, deskPage, noticePage, pairPage, shapeOf, toContainer, undoPage, type ImagePart, type Page } from './layouts.ts'
+import { dotLayout, hasGlyph } from '../../shared/dotfont.ts'
 import { capBytes, fit, lines, LINE, PAD } from './fit.ts'
 import { route } from './input.ts'
 import { frame, levelGlyph, ring } from './audio.ts'
@@ -18,9 +19,12 @@ const card: CardView = {
 }
 const pages: Page[] = [
   pairPage('482913', 'kept.example.com'),
-  ambientPage({ type: 'ambient', mode: 'ears', context: 'Coffee with Sam Okafor and Priya from Acme Ventures', waiting: 2, errands: 1 }, '▂▅▃', null),
-  ambientPage({ type: 'ambient', mode: 'mark', context: 'Between', waiting: 0, errands: 0 }, '▁▁▁', 'Listening ━━──'),
-  noticePage('! Offline · retrying', 'paused'),
+  ambientPage({ type: 'ambient', mode: 'ears', context: 'Coffee with Sam Okafor and Priya from Acme Ventures', waiting: 2, errands: 1, quiet: true }, '▂▅▃', null),
+  ambientPage({ type: 'ambient', mode: 'mark', context: 'Between', waiting: 0, errands: 0, quiet: true }, '▁▁▁', 'Listening ━━──'),
+  ambientPage({ type: 'ambient', mode: 'ears', context: 'Between', waiting: 2, errands: 1, next: { at: '10:00', title: 'Coffee with Sam Okafor and Priya from Acme Ventures' } }, '▂▅▃', null, new Date(2026, 10, 25, 9, 42)),
+  ambientPage({ type: 'ambient', mode: 'paused', context: 'Between', waiting: 0, errands: 0 }, '', 'Listening ━━──', new Date(2026, 10, 25, 23, 59)),
+  noticePage({ type: 'notice', text: '! Offline · retrying' }, 'paused'),
+  noticePage({ type: 'notice', text: '√ Sent · 10:04', hero: 'SENT' }, 'ears'),
   cardPage(card, 'ears', null),
   cardPage({ ...card, say: "Noon's taken. 3:40?", flags: [] }, 'ears', 'Listening ━━──'),
   undoPage({ type: 'undo', cardId: 'c1', head: 'Telegram → Sam', label: 'Sending to Sam', ms: 5000 }, 2500, 'ears'),
@@ -42,6 +46,12 @@ for (const page of pages) {
       assert.ok(lines(p.content) * LINE <= p.h - 2 * PAD + 1 || p.name === 'capture', `${page.layout}/${p.name} overflows: ${JSON.stringify(p.content)}`)
     }
     if (p.kind === 'list') assert.ok(p.items.length <= 20 && p.items.every((i) => new TextEncoder().encode(i).length <= 63), `${p.name} items ≤ 63 bytes`)
+    if (p.kind === 'image') {
+      assert.ok(p.w >= 20 && p.w <= 288 && p.h >= 20 && p.h <= 144, `${page.layout}/${p.name}: image containers are 20–288 × 20–144`)
+      const art = dotLayout(p.art.dots)
+      assert.ok(art.cols * p.art.pitch <= p.w && art.rows * p.art.pitch <= p.h, `${page.layout}/${p.name}: dot art overflows`)
+      assert.ok([...p.art.dots].every(hasGlyph), `${page.layout}/${p.name}: a character has no dot glyph`)
+    }
   }
   for (const m of page.menu ?? []) assert.ok(new TextEncoder().encode(m.name).length <= 16, `menu label ${m.name}`)
 }
@@ -49,9 +59,11 @@ for (const page of pages) {
 for (const page of pages) for (const p of page.parts) assert.ok(!/[✓✔▓░]/.test(JSON.stringify(p)), `${page.layout} uses a glyph the firmware lacks`)
 
 // Meter ticks only change text → same shape → upgrade, not rebuild. A new card version → rebuild.
-const a1 = ambientPage({ type: 'ambient', mode: 'ears', context: 'Between', waiting: 0, errands: 0 }, '▁▁▁', null)
-const a2 = ambientPage({ type: 'ambient', mode: 'ears', context: 'Between', waiting: 0, errands: 0 }, '▅▇▃', null)
-assert.equal(shapeOf(a1), shapeOf(a2))
+const glance = (meter: string, minute: number) => ambientPage({ type: 'ambient', mode: 'ears', context: 'Between', waiting: 0, errands: 0 }, meter, null, new Date(2026, 10, 25, 9, minute))
+assert.equal(shapeOf(glance('▁▁▁', 41)), shapeOf(glance('▅▇▃', 42)), 'meter and clock ticks never rebuild')
+const clock = (p: Page) => artKey(p.parts.find((x): x is ImagePart => x.kind === 'image')!)
+assert.notEqual(clock(glance('▁▁▁', 41)), clock(glance('▁▁▁', 42)), 'a new minute repaints the clock image')
+assert.equal(clock(glance('▁▁▁', 41)), clock(glance('▅▇▃', 41)), 'meter ticks do not repaint images')
 assert.notEqual(shapeOf(cardPage(card, 'ears', null)), shapeOf(cardPage({ ...card, version: 2 }, 'ears', null)))
 assert.equal(shapeOf(cardPage(card, 'ears', null)), shapeOf(cardPage(card, 'ears', 'Listening ━━──')), 'PTT only changes text')
 
