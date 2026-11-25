@@ -53,3 +53,17 @@ export function deviceForToken(db: Db, token: string | null, now = Date.now()) {
   if (row) db.prepare('UPDATE devices SET last_seen = ? WHERE id = ?').run(now, row.id)
   return row
 }
+
+// Dashboard sign-in: confirming the glasses' code is the login; the browser keeps a 30-day session.
+const SESSION_MS = 30 * 24 * 3600_000
+export function createWebSession(db: Db, now = Date.now()) {
+  const token = randomBytes(32).toString('base64url')
+  db.prepare('INSERT INTO web_sessions (token_hash, expires_at) VALUES (?, ?)').run(sha256(token), now + SESSION_MS)
+  return { token, maxAge: SESSION_MS / 1000 }
+}
+export function webSessionValid(db: Db, token: string, now = Date.now()) {
+  if (!token) return false
+  const row = db.prepare('SELECT expires_at FROM web_sessions WHERE token_hash = ?').get(sha256(token)) as { expires_at: number } | undefined
+  return Boolean(row && row.expires_at > now)
+}
+export const endWebSession = (db: Db, token: string) => db.prepare('DELETE FROM web_sessions WHERE token_hash = ?').run(sha256(token))

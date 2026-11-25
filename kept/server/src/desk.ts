@@ -146,7 +146,16 @@ export function createDesk(
   for (const a of db.prepare("SELECT card_id FROM approvals WHERE status = 'executing'").all() as ApprovalRow[]) setCard(a.card_id, 'held')
   db.prepare("UPDATE approvals SET status = 'unknown' WHERE status = 'executing'").run()
 
-  return { add, act, view, refresh, heard, setTimeZone, card: cardInfo, on: (fn: (e: DeskEvent) => void) => listeners.push(fn), stop: () => (timers.forEach(clearTimeout), clearTimeout(quietTimer)) }
+  // For the dashboard: what is waiting, held, and recently settled.
+  function list() {
+    const rows = db.prepare("SELECT c.id, c.view_json, c.status, c.created_at, a.status AS a_status FROM cards c LEFT JOIN approvals a ON a.id = c.approval_id ORDER BY c.created_at DESC LIMIT 40").all() as { id: string; view_json: string; status: string; created_at: number; a_status: string | null }[]
+    return rows.map((r) => {
+      const v = JSON.parse(r.view_json) as CardView
+      return { id: r.id, head: v.head, action: v.action, detail: v.detail ?? '', status: r.status, approval: r.a_status, at: r.created_at }
+    })
+  }
+
+  return { add, act, view, refresh, heard, setTimeZone, card: cardInfo, list, on: (fn: (e: DeskEvent) => void) => listeners.push(fn), stop: () => (timers.forEach(clearTimeout), clearTimeout(quietTimer)) }
 }
 
 export type Desk = ReturnType<typeof createDesk>

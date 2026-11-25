@@ -25,6 +25,7 @@ export function openDb(path = process.env.DATABASE_PATH ?? './data/kept.db'): Da
     );
     CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL); -- AES-GCM sealed
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS web_sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL); -- dashboard sign-in
     -- status: pending | held | done | dropped
     CREATE TABLE IF NOT EXISTS cards (
       id TEXT PRIMARY KEY,

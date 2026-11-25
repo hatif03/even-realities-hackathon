@@ -10,6 +10,7 @@ import { llmConfigured } from './llm.ts'
 
 export type Session = {
   deviceId: string
+  mode(): Mode
   inject(text: string, role?: Role): void
   show(view: View): void
 }
@@ -148,5 +149,5 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
   })
   ws.on('close', () => stt?.close())
 
-  return { deviceId: device.id, inject: onUtterance, show }
+  return { deviceId: device.id, mode: () => mode, inject: onUtterance, show }
 }

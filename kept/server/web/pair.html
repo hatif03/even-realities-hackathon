@@ -4,87 +4,188 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#000000" />
-  <title>Pair Kept</title>
+  <title>Kept</title>
   <style>
-    :root { --ink: #ededed; --mute: #8a8a8a; --line: #222; --accent: #d71921; --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace; }
+    :root { --ink: #ededed; --mute: #8a8a8a; --line: #222; --panel: #060606; --ok: #6dff8a; --accent: #d71921; --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace; }
     html, body { margin: 0; min-height: 100%; }
-    body { background: #000 radial-gradient(#1c1c1c 1px, transparent 1.2px) 0 0 / 14px 14px; color: var(--ink); font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; }
-    main { width: min(440px, 90vw); display: grid; gap: 22px; }
+    body { background: #000 radial-gradient(#1c1c1c 1px, transparent 1.2px) 0 0 / 14px 14px; color: var(--ink); font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; }
+    main { width: min(760px, 92vw); margin: 0 auto; padding: 40px 0 64px; display: grid; gap: 28px; }
+    [hidden] { display: none !important; }
+    .top { display: flex; align-items: center; justify-content: space-between; }
     .logo { line-height: 0; }
+    .live { font: 11px/1 var(--mono); letter-spacing: 0.16em; color: var(--mute); display: inline-flex; gap: 8px; align-items: center; }
+    .live i { width: 8px; height: 8px; border-radius: 50%; background: #444; }
+    .live.on { color: var(--ink); } .live.on i { background: var(--accent); }
     .label { font: 11px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mute); }
-    h1 { font-size: 24px; font-weight: 500; margin: 0; letter-spacing: -0.01em; }
+    h1 { font-size: 30px; font-weight: 500; margin: 8px 0 0; letter-spacing: -0.01em; }
     p { color: var(--mute); margin: 0; }
-    .card { border: 1px solid var(--line); border-radius: 16px; background: #050505; padding: 20px; display: grid; gap: 14px; }
+    .panel { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+    /* Pairing */
+    .pair { padding: 20px; display: grid; gap: 14px; max-width: 440px; }
     input { width: 100%; box-sizing: border-box; font: 32px/1 var(--mono); letter-spacing: 0.32em; text-align: center; padding: 14px 8px; border-radius: 12px; border: 1px solid #333; background: #000; color: #fff; }
-    input:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
-    button { padding: 14px; font: 13px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; border-radius: 999px; border: 0; background: var(--ink); color: #000; cursor: pointer; }
+    input:focus, button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    button, .btn { padding: 12px 18px; font: 12px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; border-radius: 999px; border: 1px solid #444; background: transparent; color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; }
+    .primary { background: var(--ink); color: #000; border-color: var(--ink); }
     button:disabled { opacity: 0.4; cursor: default; }
     #msg { min-height: 1.5em; font-size: 15px; display: flex; gap: 10px; align-items: center; }
     #msg i { width: 8px; height: 8px; border-radius: 50%; display: none; }
-    .ok i { display: block; background: #6dff8a; } .err i { display: block; background: var(--accent); }
-    .steps { display: grid; gap: 10px; }
-    .step { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: #050505; }
-    .step .t { display: grid; gap: 4px; }
-    .step .s { font: 12px/1.3 var(--mono); color: var(--mute); }
-    .step.done .s { color: #6dff8a; }
-    .step a, .step button { padding: 10px 16px; font: 12px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; border-radius: 999px; border: 1px solid #444; background: transparent; color: var(--ink); text-decoration: none; cursor: pointer; width: auto; margin: 0; }
-    [hidden] { display: none !important; }
+    .ok i { display: block; background: var(--ok); } .err i { display: block; background: var(--accent); }
+    /* Dashboard */
+    .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+    .tile { background: var(--panel); padding: 16px; display: grid; gap: 8px; align-content: start; min-height: 110px; }
+    .tile .head { display: flex; justify-content: space-between; align-items: center; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #444; }
+    .dot.ok { background: var(--ok); } .dot.warn { background: var(--accent); }
+    .tile .v { font-size: 17px; }
+    .tile .s { font: 12px/1.4 var(--mono); color: var(--mute); word-break: break-all; }
+    .tile .btn { justify-self: start; padding: 9px 14px; font-size: 11px; }
+    .desk { padding: 6px 0; }
+    .row { display: grid; grid-template-columns: 18px 1fr auto; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); align-items: start; }
+    .row:first-child { border-top: 0; }
+    .row .g { font: 14px/1.4 var(--mono); color: var(--mute); }
+    .row .a { font-size: 15px; }
+    .row .d { font: 12px/1.4 var(--mono); color: var(--mute); }
+    .row .st { font: 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--mute); padding-top: 4px; }
+    .row.pending .g, .row.pending .st { color: var(--ink); }
+    .empty { padding: 18px 16px; color: var(--mute); }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .note { font: 12px/1.5 var(--mono); color: var(--mute); }
   </style>
 </head>
 <body>
   <main>
-    <div class="logo">{{LOGO}}</div>
-    <div>
-      <div class="label">Step 1 of 3 · Glasses</div>
+    <header class="top">
+      <div class="logo">{{LOGO}}</div>
+      <span id="live" class="live" aria-live="polite"><i></i><span>OFFLINE</span></span>
+    </header>
+
+    <!-- Signed out: pair with a code from the glasses -->
+    <section id="signedOut" hidden>
+      <div class="label">Sign in · with your glasses</div>
       <h1>Pair your glasses</h1>
-    </div>
-    <p>Open Kept on your glasses. Type the 6-digit code shown on the lens.</p>
-    <form id="f" class="card">
+      <p>Open Kept on your glasses. Type the 6-digit code shown on the lens.</p>
+    </section>
+
+    <form id="pairForm" class="panel pair" hidden>
       <label class="label" for="code">Code</label>
-      <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus />
-      <button id="go" type="submit">Pair</button>
+      <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required />
+      <button id="go" class="primary" type="submit">Pair</button>
     </form>
     <div id="msg" role="status" aria-live="polite"><i></i><span></span></div>
-    <section id="steps" class="steps" hidden aria-label="Connect your accounts">
-      <div class="label">Steps 2–3 · Accounts</div>
-      <div class="step" id="google"><div class="t"><span>Google</span><span class="s">Calendar, Gmail and Drive</span></div><a href="/oauth/google/start">Connect</a></div>
-      <div class="step" id="telegram"><div class="t"><span>Telegram</span><span class="s">Approvals when your glasses are off</span></div><button type="button">Link</button></div>
+
+    <!-- Signed in: the dashboard -->
+    <section id="signedIn" hidden>
+      <div class="label" id="when">Kept</div>
+      <h1 id="headline">All kept.</h1>
+    </section>
+
+    <section id="tiles" class="tiles" hidden aria-label="Connections">
+      <div class="tile" id="t-glasses"><div class="head"><span class="label">Glasses</span><i class="dot"></i></div><div class="v">—</div><div class="s"></div></div>
+      <div class="tile" id="t-google"><div class="head"><span class="label">Google</span><i class="dot"></i></div><div class="v">—</div><div class="s"></div><a class="btn" href="/oauth/google/start">Connect</a></div>
+      <div class="tile" id="t-telegram"><div class="head"><span class="label">Telegram</span><i class="dot"></i></div><div class="v">—</div><div class="s"></div><button type="button" id="link">Link</button></div>
+      <div class="tile" id="t-speech"><div class="head"><span class="label">Speech</span><i class="dot"></i></div><div class="v">—</div><div class="s"></div></div>
+      <div class="tile" id="t-ai"><div class="head"><span class="label">AI</span><i class="dot"></i></div><div class="v">—</div><div class="s"></div></div>
+    </section>
+
+    <section id="deskWrap" hidden>
+      <div class="label" style="margin-bottom:10px">Desk</div>
+      <div id="desk" class="panel desk"></div>
+    </section>
+
+    <section id="controls" class="actions" hidden>
+      <button type="button" id="test" class="primary">Test approval</button>
+      <button type="button" id="pairAnother">Pair a device</button>
+      <button type="button" id="signout">Sign out</button>
+      <span class="note" id="testNote"></span>
     </section>
   </main>
+
   <script>
-    const form = document.getElementById('f'), msg = document.getElementById('msg'), go = document.getElementById('go')
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault()
-      go.disabled = true
-      const res = await fetch('/pair/confirm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: form.code.value }) })
-      const { result } = await res.json().catch(() => ({}))
-      msg.className = result === 'ok' ? 'ok' : 'err'
-      msg.querySelector('span').textContent = result === 'ok' ? 'Paired. Your glasses continue on their own.'
-        : result === 'locked' ? 'Too many attempts. Wait a minute and try again.'
-        : 'That code is wrong or expired. Tap the glasses for a new one.'
-      go.disabled = result === 'ok'
-      if (result === 'ok') showSteps()
-    })
-    async function showSteps() {
-      const s = await (await fetch('/pair/setup')).json()
-      if (!s.setup) return
-      document.getElementById('steps').hidden = false
-      const g = document.getElementById('google'), t = document.getElementById('telegram')
-      if (!s.google.configured) g.querySelector('.s').textContent = 'Not configured on the server'
-      if (s.google.email) { g.classList.add('done'); g.querySelector('.s').textContent = 'Connected · ' + s.google.email; g.querySelector('a').textContent = 'Reconnect' }
-      if (!s.telegram.configured) t.querySelector('.s').textContent = 'Not configured on the server'
-      if (s.telegram.linked) { t.classList.add('done'); t.querySelector('.s').textContent = 'Linked'; t.querySelector('button').textContent = 'Relink' }
+    const $ = (id) => document.getElementById(id)
+    const show = (id, on) => ($(id).hidden = !on)
+    const say = (cls, text) => { $('msg').className = cls; $('msg').querySelector('span').textContent = text }
+    const fmtDate = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+    const GLYPH = { pending: '●', held: '○', done: '√', dropped: '·' }
+    const STATE = (r) => r.status === 'done' ? (r.approval === 'sent' ? 'Sent' : 'Done') : r.status === 'held' ? 'Held' : r.status === 'dropped' ? 'Dropped' : r.approval === 'holding' ? 'Sending' : 'Waiting'
+
+    function tile(id, { ok, warn, v, s, btn }) {
+      const t = $(id)
+      t.querySelector('.dot').className = 'dot' + (ok ? ' ok' : warn ? ' warn' : '')
+      t.querySelector('.v').textContent = v
+      t.querySelector('.s').textContent = s || ''
+      const b = t.querySelector('.btn, button')
+      if (b) { b.hidden = btn === null; if (btn) b.textContent = btn }
     }
-    document.querySelector('#telegram button').addEventListener('click', async () => {
+
+    function render(st) {
+      const signedIn = st.signedIn
+      show('signedOut', !signedIn); show('pairForm', !signedIn || pairing)
+      for (const id of ['signedIn', 'tiles', 'deskWrap', 'controls']) show(id, signedIn)
+      const live = $('live')
+      live.classList.toggle('on', Boolean(signedIn && st.glasses.connected))
+      live.querySelector('span').textContent = signedIn && st.glasses.connected ? 'LIVE' : 'OFFLINE'
+      if (!signedIn) return
+      const waiting = st.desk.filter((r) => r.status === 'pending').length
+      $('headline').textContent = waiting ? `${waiting} waiting.` : 'All kept.'
+      $('when').textContent = `Kept · ${new Date().toLocaleString(undefined, { weekday: 'long', hour: '2-digit', minute: '2-digit' })}`
+      const mode = { ears: 'Ears on', mark: 'Mark only', paused: 'Paused' }[st.glasses.mode] || ''
+      tile('t-glasses', st.glasses.connected ? { ok: true, v: 'Connected', s: mode } : { v: 'Offline', s: 'Open Kept on your glasses' })
+      tile('t-google', !st.google.configured ? { warn: true, v: 'Not configured', s: 'Set GOOGLE_CLIENT_ID on the server', btn: null }
+        : st.google.email ? { ok: true, v: 'Connected', s: `${st.google.email}${st.google.renewBy ? ` · renew by ${fmtDate(st.google.renewBy)}` : ''}`, btn: 'Reconnect' }
+        : { warn: true, v: 'Not connected', s: 'Calendar, Gmail and Drive', btn: 'Connect' })
+      tile('t-telegram', !st.telegram.configured ? { warn: true, v: 'Not configured', s: 'Set TG_BOT_TOKEN on the server', btn: null }
+        : st.telegram.linked ? { ok: true, v: 'Linked', s: `@${st.telegram.bot || 'bot'} · approvals when glasses are off`, btn: 'Relink' }
+        : { warn: true, v: 'Not linked', s: 'Approvals when your glasses are off', btn: 'Link' })
+      tile('t-speech', st.speech.deepgram ? { ok: true, v: 'Deepgram', s: 'Live · audio never stored' } : { warn: true, v: 'Off', s: 'Set DEEPGRAM_API_KEY' })
+      tile('t-ai', st.ai.configured ? { ok: true, v: 'Ready', s: st.ai.model } : { warn: true, v: 'Off', s: 'Set an LLM key' })
+      const desk = $('desk')
+      desk.replaceChildren(...(st.desk.length ? st.desk.slice(0, 12).map((r) => {
+        const row = document.createElement('div')
+        row.className = `row ${r.status}`
+        const g = Object.assign(document.createElement('span'), { className: 'g', textContent: GLYPH[r.status] || '·' })
+        const body = document.createElement('div')
+        body.append(Object.assign(document.createElement('div'), { className: 'a', textContent: r.action }),
+          Object.assign(document.createElement('div'), { className: 'd', textContent: `${r.head} · ${(r.detail || '').split('\n')[0]}` }))
+        row.append(g, body, Object.assign(document.createElement('span'), { className: 'st', textContent: STATE(r) }))
+        return row
+      }) : [Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Nothing yet. Promises you make in conversation appear here.' })]))
+    }
+
+    let pairing = false
+    async function refresh() {
+      const r = await fetch('/api/status').catch(() => null)
+      if (!r) return
+      render(await r.json())
+    }
+
+    $('pairForm').addEventListener('submit', async (e) => {
+      e.preventDefault()
+      $('go').disabled = true
+      const res = await fetch('/pair/confirm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: $('code').value }) })
+      const { result } = await res.json().catch(() => ({}))
+      say(result === 'ok' ? 'ok' : 'err', result === 'ok' ? 'Paired. Your glasses continue on their own.' : result === 'locked' ? 'Too many attempts. Wait a minute.' : 'That code is wrong or expired. Tap the glasses for a new one.')
+      $('go').disabled = false
+      if (result === 'ok') { pairing = false; $('code').value = ''; refresh() }
+    })
+    $('link').addEventListener('click', async () => {
       const r = await fetch('/pair/telegram', { method: 'POST' })
       if (r.ok) window.open((await r.json()).url, '_blank', 'noopener')
     })
+    $('test').addEventListener('click', async () => {
+      const r = await (await fetch('/api/test-card', { method: 'POST' })).json()
+      $('testNote').textContent = r.popup ? 'Sent to Telegram (glasses are off).' : 'On your lens now.'
+      refresh()
+    })
+    $('pairAnother').addEventListener('click', () => { pairing = !pairing; refresh() })
+    $('signout').addEventListener('click', async () => { await fetch('/api/signout', { method: 'POST' }); refresh() })
+
     const back = new URLSearchParams(location.search).get('google')
     if (back) {
-      msg.className = back === 'ok' ? 'ok' : 'err'
-      msg.querySelector('span').textContent = back === 'ok' ? 'Google connected.' : back === 'declined' ? 'Google access was not granted.' : 'Google connection failed. Try again.'
+      say(back === 'ok' ? 'ok' : 'err', back === 'ok' ? 'Google connected.' : back === 'declined' ? 'Google access was not granted.' : 'Google connection failed. Try again.')
+      history.replaceState(null, '', location.pathname)
     }
-    showSteps()
+    refresh()
+    setInterval(() => document.visibilityState === 'visible' && refresh(), 3000)
   </script>
 </body>
 </html>

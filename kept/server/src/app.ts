@@ -4,11 +4,11 @@ import { WebSocketServer } from 'ws'
 import { CLOSE_UNPAIRED } from '../../shared/protocol.ts'
 import { dotSvg } from '../../shared/dotfont.ts'
 import type { Db } from './db.ts'
-import { confirmPairing, deviceForToken, pairingStatus, startPairing } from './pairing.ts'
+import { confirmPairing, createWebSession, deviceForToken, endWebSession, pairingStatus, startPairing, webSessionValid } from './pairing.ts'
 import { runSession, type Session } from './session.ts'
 import { createDesk } from './desk.ts'
-import { randomBytes } from 'node:crypto'
 import { authUrl, finishAuth, googleConfigured, googleEmail } from './google.ts'
+import { getSetting } from './secrets.ts'
 import { startBot } from './telegram-bot.ts'
 
 const PAIR_PAGE = readFileSync(new URL('../web/pair.html', import.meta.url), 'utf8').replace('{{LOGO}}', dotSvg('KEPT', 5))
@@ -35,10 +35,22 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
     if (e.type === 'failed') void bot.settle(e.cardId, "! Couldn't send")
     if (e.type === 'dropped') void bot.settle(e.cardId, 'Dropped.')
   })
-  // Steps after pairing (Google, Telegram) need the short-lived cookie issued when the code was confirmed.
-  const setupTokens = new Map<string, number>()
-  const cookie = (req: IncomingMessage) => /(?:^|;\s*)kept_setup=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''
-  const inSetup = (req: IncomingMessage) => (setupTokens.get(cookie(req)) ?? 0) > Date.now()
+  // Dashboard sign-in: confirming a code from the glasses issues a 30-day HttpOnly session cookie.
+  const cookie = (req: IncomingMessage) => /(?:^|;\s*)kept_session=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''
+  const signedIn = (req: IncomingMessage) => webSessionValid(db, cookie(req))
+
+  function status() {
+    const connectedAt = Number(getSetting(db, 'google.connectedAt') ?? 0)
+    const devices = [...sessions]
+    return {
+      glasses: { connected: devices.length > 0, mode: devices[0]?.mode() ?? null },
+      google: { configured: googleConfigured(), email: googleEmail(db) ?? null, renewBy: connectedAt ? connectedAt + 7 * 864e5 : null },
+      telegram: { configured: Boolean(bot), linked: bot?.linked() ?? false, bot: getSetting(db, 'tg.botUsername') ?? null },
+      speech: { deepgram: Boolean(process.env.DEEPGRAM_API_KEY) },
+      ai: { model: process.env.LLM_MODEL || 'IFM/K2-Horizon-375B-A23B', configured: Boolean(process.env.LLM_API_KEY || process.env.IFM_API_KEY) },
+      desk: desk.list(),
+    }
+  }
 
   const server = createServer(async (req, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://local')
@@ -50,21 +62,31 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
       if (route === 'GET /health') return json(200, { ok: true, deepgram: Boolean(process.env.DEEPGRAM_API_KEY), sessions: sessions.size })
       if (route === 'POST /pair/start') return json(200, startPairing(db))
       if (route === 'GET /pair/status') return json(200, pairingStatus(db, url.searchParams.get('pairId') ?? ''))
-      if (route === 'GET /pair') return void res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAIR_PAGE)
+      if (route === 'GET /pair' || route === 'GET /') return void res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(PAIR_PAGE)
       if (route === 'POST /pair/confirm') {
         const result = confirmPairing(db, String((await readJson(req)).code ?? ''))
-        if (result === 'ok') {
-          const t = randomBytes(18).toString('base64url')
-          setupTokens.set(t, Date.now() + 30 * 60_000)
-          res.setHeader('set-cookie', `kept_setup=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=1800`)
+        if (result === 'ok' && !signedIn(req)) {
+          const { token, maxAge } = createWebSession(db)
+          res.setHeader('set-cookie', `kept_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`)
         }
         return json(result === 'ok' ? 200 : result === 'locked' ? 429 : 400, { result })
       }
-      if (route === 'GET /pair/setup') {
-        return json(200, { setup: inSetup(req), google: { configured: googleConfigured(), email: inSetup(req) ? (googleEmail(db) ?? null) : null }, telegram: { configured: Boolean(bot), linked: bot?.linked() ?? false } })
+      if (route === 'GET /api/status') return json(signedIn(req) ? 200 : 401, signedIn(req) ? { signedIn: true, ...status() } : { signedIn: false })
+      if (route === 'POST /api/test-card') {
+        if (!signedIn(req)) return json(401, { error: 'sign in' })
+        const id = desk.add(
+          { kind: 'promise', head: 'TEST · from the dashboard', action: 'Send yourself a test message', detail: 'Message → you\n"This is a test from Kept."', actions: [{ id: 'send', label: 'Send' }, { id: 'later', label: 'Later' }, { id: 'drop', label: 'Drop' }], flags: [], priority: 60 },
+          { kind: 'dev.log', payload: { to: 'you', text: 'This is a test from Kept.' }, label: 'Sending test' },
+        )
+        return json(200, { id, popup: sessions.size === 0 && Boolean(bot?.linked()) })
+      }
+      if (route === 'POST /api/signout') {
+        endWebSession(db, cookie(req))
+        res.setHeader('set-cookie', 'kept_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0')
+        return json(200, { ok: true })
       }
       if (route === 'GET /oauth/google/start') {
-        if (!inSetup(req) || !googleConfigured()) return json(403, { error: 'pair first' })
+        if (!signedIn(req) || !googleConfigured()) return json(403, { error: 'pair first' })
         return void res.writeHead(302, { location: authUrl() }).end()
       }
       if (route === 'GET /oauth/google/callback') {
@@ -79,7 +101,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
         }
       }
       if (route === 'POST /pair/telegram') {
-        if (!inSetup(req) || !bot) return json(403, { error: 'pair first' })
+        if (!signedIn(req) || !bot) return json(403, { error: 'pair first' })
         return json(200, { url: bot.linkUrl() })
       }
       // Development hooks, behind DEBUG_TOKEN: inject heard speech, or push a view to every lens.
