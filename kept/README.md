@@ -4,14 +4,17 @@ Promises, kept before the conversation ends. Kept listens through Even G2 glasse
 
 Heads Up hackathon (Even Realities × TVM Ventures × Daos Hub): **AI Assistants & Work** + **Messaging & News**. Spec: [../docs/hackathon/plans/kept-prd.md](../docs/hackathon/plans/kept-prd.md).
 
-## Status (24 Nov 2026)
+## Status (25 Nov 2026)
 
 | Works now | Next |
 | --- | --- |
-| Pairing (code on the lens → `/pair`), device tokens, auto-reconnect | Detector + cards from real speech (needs `ANTHROPIC_API_KEY`) |
-| Ambient lens with live mic meter, Mark that, push-to-talk, menu (Mark only / Ears on / Pause) | Approvals + sending via Telegram, Gmail, Calendar |
-| Card, undo and desk layouts, rendered flicker-free (text upgrades; rebuild only on layout change) | Kept Drive, Ask, Scheduler |
-| Speech pipeline to Deepgram (needs `DEEPGRAM_API_KEY`); RAM-only 120 s transcript | Google OAuth + Telegram login on `/pair` |
+| Pairing, device tokens, auto-reconnect, survives WebView reloads | Google sign-in on `/pair` (needs the OAuth client) |
+| Live speech via Deepgram; Mark that (both modes); push-to-talk capture | Telegram + Gmail + Calendar senders (replace `dev.log`) |
+| Detector on IFM: promises, requests, schedule requests, intro offers → cards with drafts (~1–3 s) | Ask, Scheduler with free/busy, Kept Drive |
+| Desk + approvals: Send → 5 s undo → exactly-once send → "SENT"; Later/Drop; restart-safe | Errand runner on a CreateOS sandbox |
+| Nothing-inspired lens UI: Glance (dot clock), Quiet, Card, Undo, dot-matrix Pair/SENT; phone companion | |
+
+Design system: [../docs/hackathon/design/kept-ui.md](../docs/hackathon/design/kept-ui.md).
 
 ## Layout
 
