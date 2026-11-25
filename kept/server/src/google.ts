@@ -1,0 +1,95 @@
+// Google OAuth + REST over fetch (PRD §7.1). Testing mode: refresh tokens expire 7 days after consent,
+// so `invalid_grant` means "reconnect at /pair", never a crash.
+import { randomBytes } from 'node:crypto'
+import type { Db } from './db.ts'
+import { getSecret, getSetting, putSecret, putSetting } from './secrets.ts'
+
+export const SCOPES = [
+  'openid',
+  'email',
+  'profile',
+  'https://www.googleapis.com/auth/gmail.modify',
+  'https://www.googleapis.com/auth/calendar',
+  'https://www.googleapis.com/auth/drive',
+  'https://www.googleapis.com/auth/contacts.readonly',
+  'https://www.googleapis.com/auth/contacts.other.readonly',
+]
+
+export class GoogleReconnect extends Error {}
+
+const states = new Map<string, number>() // OAuth state → expiry (anti-CSRF)
+
+export const googleConfigured = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
+
+export function authUrl(): string {
+  const state = randomBytes(16).toString('base64url')
+  states.set(state, Date.now() + 10 * 60_000)
+  const q = new URLSearchParams({
+    client_id: process.env.GOOGLE_CLIENT_ID!,
+    redirect_uri: process.env.GOOGLE_REDIRECT_URI!,
+    response_type: 'code',
+    scope: SCOPES.join(' '),
+    access_type: 'offline',
+    prompt: 'consent', // always return a refresh token
+    include_granted_scopes: 'true',
+    state,
+  })
+  return `https://accounts.google.com/o/oauth2/v2/auth?${q}`
+}
+
+async function tokenCall(params: Record<string, string>) {
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!, ...params }),
+  })
+  const j = (await res.json()) as any
+  if (!res.ok) {
+    if (j.error === 'invalid_grant') throw new GoogleReconnect('Google consent expired or was revoked')
+    throw new Error(`google token ${res.status}: ${j.error ?? ''} ${j.error_description ?? ''}`)
+  }
+  return j as { access_token: string; expires_in: number; refresh_token?: string; scope: string }
+}
+
+let cached: { token: string; until: number } | null = null
+
+// Callback: verify state, swap the code, keep the refresh token sealed. Returns the account email.
+export async function finishAuth(db: Db, code: string, state: string): Promise<string> {
+  const exp = states.get(state)
+  states.delete(state)
+  if (!exp || exp < Date.now()) throw new Error('state expired or unknown')
+  const t = await tokenCall({ code, grant_type: 'authorization_code', redirect_uri: process.env.GOOGLE_REDIRECT_URI! })
+  if (!t.refresh_token) throw new Error('Google returned no refresh token')
+  putSecret(db, 'google.refresh', t.refresh_token)
+  cached = { token: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 }
+  const me = (await gfetch(db, 'https://openidconnect.googleapis.com/v1/userinfo')) as { email: string }
+  putSetting(db, 'google.email', me.email)
+  putSetting(db, 'google.connectedAt', String(Date.now()))
+  return me.email
+}
+
+export async function accessToken(db: Db): Promise<string> {
+  if (cached && cached.until > Date.now()) return cached.token
+  const refresh = getSecret(db, 'google.refresh')
+  if (!refresh) throw new GoogleReconnect('Google is not connected')
+  const t = await tokenCall({ refresh_token: refresh, grant_type: 'refresh_token' })
+  cached = { token: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 }
+  return cached.token
+}
+
+// JSON REST call with the wearer's token. One retry on 401 (token revoked between calls).
+export async function gfetch(db: Db, url: string, init: RequestInit = {}): Promise<unknown> {
+  for (let i = 0; i < 2; i++) {
+    const res = await fetch(url, { ...init, headers: { ...init.headers, authorization: `Bearer ${await accessToken(db)}`, ...(init.body ? { 'content-type': 'application/json' } : {}) } })
+    if (res.status === 401 && i === 0) {
+      cached = null
+      continue
+    }
+    const text = await res.text()
+    if (!res.ok) throw new Error(`google ${res.status} ${url.split('?')[0]}: ${text.slice(0, 200)}`)
+    return text ? JSON.parse(text) : {}
+  }
+  throw new Error('unreachable')
+}
+
+export const googleEmail = (db: Db) => getSetting(db, 'google.email')

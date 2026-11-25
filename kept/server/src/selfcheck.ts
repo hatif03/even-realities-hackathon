@@ -6,12 +6,27 @@ import WebSocket from 'ws'
 import { CLOSE_UNPAIRED, FRAME } from '../../shared/protocol.ts'
 import type { AmbientView, CardView, NoticeView, UndoView, View } from '../../shared/protocol.ts'
 import { createDesk } from './desk.ts'
+import { randomBytes } from 'node:crypto'
+import { getSecret, putSecret, unseal } from './secrets.ts'
 import { cardFor, keyOf } from './cards.ts'
 import type { Detected } from './detector.ts'
 import { openDb } from './db.ts'
 import { createApp } from './app.ts'
 import { confirmPairing, deviceForToken, pairingStatus, startPairing } from './pairing.ts'
 import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears.ts'
+
+// Secrets at rest: sealed values round-trip, and tampering is detected.
+{
+  process.env.KEPT_ENC_KEY = randomBytes(32).toString('base64')
+  const db = openDb(':memory:')
+  putSecret(db, 'google.refresh', 'refresh-123')
+  assert.equal(getSecret(db, 'google.refresh'), 'refresh-123')
+  const raw = (db.prepare("SELECT value FROM secrets WHERE name = 'google.refresh'").get() as { value: string }).value
+  assert.ok(!raw.includes('refresh-123'), 'stored sealed, not plain')
+  const bad = Buffer.from(raw, 'base64')
+  bad[bad.length - 1] ^= 1
+  assert.throws(() => unseal(bad.toString('base64')), 'tampered ciphertext is rejected')
+}
 
 // Pairing: single-use code, token handed out once, expiry.
 {
@@ -152,14 +167,19 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
 {
   process.env.DEBUG_TOKEN = 'selfcheck'
   const db = openDb(':memory:')
-  const { server, sessions } = createApp(db)
+  const { server, sessions } = createApp(db, { bot: false })
   await new Promise<void>((ok) => server.listen(0, ok))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 
   const { pairId, code } = await (await fetch(`${base}/pair/start`, { method: 'POST' })).json()
   assert.equal((await (await fetch(`${base}/pair/status?pairId=${pairId}`)).json()).state, 'waiting')
+  assert.equal((await fetch(`${base}/oauth/google/start`, { redirect: 'manual' })).status, 403, 'account setup needs a paired session')
   const confirm = await fetch(`${base}/pair/confirm`, { method: 'POST', body: JSON.stringify({ code }) })
   assert.equal(confirm.status, 200)
+  const setupCookie = (confirm.headers.get('set-cookie') ?? '').split(';')[0]
+  assert.match(setupCookie, /^kept_setup=/)
+  assert.equal((await (await fetch(`${base}/pair/setup`, { headers: { cookie: setupCookie } })).json()).setup, true)
+  assert.equal((await (await fetch(`${base}/pair/setup`)).json()).setup, false)
   const { deviceToken } = await (await fetch(`${base}/pair/status?pairId=${pairId}`)).json()
   assert.ok(deviceToken)
   assert.match(await (await fetch(`${base}/pair`)).text(), /Pair your glasses/)

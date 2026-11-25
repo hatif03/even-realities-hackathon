@@ -54,6 +54,19 @@ export function createDesk(
   const approval = (id: string | null) => (id ? (db.prepare('SELECT * FROM approvals WHERE id = ?').get(id) as ApprovalRow | undefined) : undefined)
   const setCard = (id: string, status: string) => db.prepare('UPDATE cards SET status = ? WHERE id = ?').run(status, id)
 
+  // Outcome events for other surfaces (the Telegram popup).
+  type DeskEvent = { type: 'added' | 'sent' | 'failed' | 'dropped'; cardId: string }
+  const listeners: ((e: DeskEvent) => void)[] = []
+  const emit = (e: DeskEvent) => listeners.forEach((fn) => fn(e))
+
+  // One card as a surface needs it: its view, and its approval's version/label when it has one.
+  function cardInfo(id: string) {
+    const c = card(id)
+    if (!c) return undefined
+    const a = approval(c.approval_id)
+    return { view: JSON.parse(c.view_json) as Omit<CardView, 'type' | 'id' | 'version'>, status: c.status, approval: a && { version: a.version, label: a.label, status: a.status } }
+  }
+
   function add(c: NewCard, a?: NewApproval) {
     const { priority, ...view } = c
     const id = randomUUID()
@@ -62,6 +75,7 @@ export function createDesk(
     db.prepare('INSERT INTO cards (id, view_json, priority, approval_id, created_at) VALUES (?, ?, ?, ?, ?)').run(id, JSON.stringify(view), priority, approvalId, now)
     if (a) db.prepare('INSERT INTO approvals (id, card_id, kind, payload_json, label, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(approvalId, id, a.kind, JSON.stringify(a.payload), a.label, now)
     refresh()
+    emit({ type: 'added', cardId: id })
     return id
   }
 
@@ -98,6 +112,7 @@ export function createDesk(
     const result = await execute(a.kind, JSON.parse(a.payload_json))
     db.prepare('UPDATE approvals SET status = ?, result_json = ? WHERE id = ?').run(result.ok ? 'sent' : 'pending', JSON.stringify(result), id)
     if (result.ok) setCard(a.card_id, 'done')
+    emit({ type: result.ok ? 'sent' : 'failed', cardId: a.card_id })
     notice = { text: result.ok ? `√ Sent · ${hhmm(Date.now())}` : `! Couldn't send · tap Send to retry`, hero: result.ok ? 'SENT' : undefined, until: Date.now() + noticeMs }
     refresh()
     setTimeout(refresh, noticeMs)
@@ -121,6 +136,7 @@ export function createDesk(
     if (c && actionId === 'drop' && (c.status === 'pending' || c.status === 'held')) {
       setCard(c.id, 'dropped')
       if (a?.status === 'pending') db.prepare("UPDATE approvals SET status = 'dropped' WHERE id = ?").run(a.id)
+      emit({ type: 'dropped', cardId: c.id })
     }
     refresh()
   }
@@ -130,7 +146,7 @@ export function createDesk(
   for (const a of db.prepare("SELECT card_id FROM approvals WHERE status = 'executing'").all() as ApprovalRow[]) setCard(a.card_id, 'held')
   db.prepare("UPDATE approvals SET status = 'unknown' WHERE status = 'executing'").run()
 
-  return { add, act, view, refresh, heard, setTimeZone, stop: () => (timers.forEach(clearTimeout), clearTimeout(quietTimer)) }
+  return { add, act, view, refresh, heard, setTimeZone, card: cardInfo, on: (fn: (e: DeskEvent) => void) => listeners.push(fn), stop: () => (timers.forEach(clearTimeout), clearTimeout(quietTimer)) }
 }
 
 export type Desk = ReturnType<typeof createDesk>

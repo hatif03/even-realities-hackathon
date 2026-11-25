@@ -23,6 +23,8 @@ export function openDb(path = process.env.DATABASE_PATH ?? './data/kept.db'): Da
       device_id TEXT,
       token_once TEXT
     );
+    CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL); -- AES-GCM sealed
+    CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
     -- status: pending | held | done | dropped
     CREATE TABLE IF NOT EXISTS cards (
       id TEXT PRIMARY KEY,
