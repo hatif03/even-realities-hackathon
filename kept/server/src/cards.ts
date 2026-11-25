@@ -1,0 +1,38 @@
+// Detection → Desk card (+ approval when there is something to send). Pure, so it is tested directly.
+// Until the resolver and the Telegram/Gmail adapters land, sends go to the dev.log adapter.
+import type { Detected } from './detector.ts'
+import type { NewApproval, NewCard } from './desk.ts'
+
+const SEND = { id: 'send', label: 'Send' }
+const EDIT = { id: 'edit', label: 'Edit by voice' }
+const LATER = { id: 'later', label: 'Later' }
+const DROP = { id: 'drop', label: 'Drop' }
+const CHANNEL = { telegram: 'Telegram', email: 'Email', calendar: 'Calendar', none: 'Message' } as const
+
+export const AUTO_CONFIDENCE = 0.8 // below this, nothing interrupts the wearer (PRD TR-1)
+
+export function cardFor(i: Detected): { card: NewCard; approval?: NewApproval } {
+  const to = i.who || 'them'
+  const first = i.who.split(' ')[0] || 'them'
+  const due = i.due ? ` · ${i.due}` : ''
+  if (i.kind === 'schedule_request')
+    return { card: { kind: 'schedule', head: `THEY ASKED${due}`, action: i.action, detail: `"${i.quote}"`, actions: [LATER, DROP], flags: [], priority: 90 } }
+  if (i.kind === 'their_promise')
+    return { card: { kind: 'promise', head: `THEY SAID${due}`, action: i.action, detail: `"${i.quote}"`, actions: [{ id: 'later', label: 'Track it' }, DROP], flags: [], priority: 50 } }
+  const head = i.kind === 'request_to_me' ? 'THEY ASKED' : i.kind === 'intro_offer' ? 'YOU OFFERED' : 'YOU SAID'
+  return {
+    card: {
+      kind: i.kind === 'intro_offer' ? 'intro' : 'promise',
+      head: head + due,
+      action: i.action,
+      detail: `${CHANNEL[i.channel]} → ${to}${i.draft ? `\n"${i.draft}"` : ''}`,
+      actions: i.draft ? [SEND, EDIT, LATER, DROP] : [EDIT, LATER, DROP],
+      flags: [],
+      priority: i.kind === 'intro_offer' ? 70 : 80,
+    },
+    approval: i.draft ? { kind: 'dev.log', payload: { to, channel: i.channel, text: i.draft }, label: `Sending to ${first}` } : undefined,
+  }
+}
+
+// Same commitment seen again in an overlapping window → same key.
+export const keyOf = (i: Detected) => `${i.kind}:${i.who.toLowerCase()}:${i.what.toLowerCase()}`.replace(/\s+/g, ' ')

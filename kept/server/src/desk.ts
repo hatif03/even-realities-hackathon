@@ -19,13 +19,25 @@ type ApprovalRow = { id: string; card_id: string; kind: string; payload_json: st
 export function createDesk(
   db: Db,
   show: (v: View) => void,
-  opts: { holdMs?: number; noticeMs?: number; execute?: (kind: string, payload: unknown) => Promise<Result> } = {},
+  opts: { holdMs?: number; noticeMs?: number; quietMs?: number; execute?: (kind: string, payload: unknown) => Promise<Result> } = {},
 ) {
   const holdMs = opts.holdMs ?? 5000
   const noticeMs = opts.noticeMs ?? 1500
   const execute = opts.execute ?? runAdapter
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   let notice: { text: string; hero?: string; until: number } | null = null
+  // Speech in the last 20 s = in a conversation: the ambient lens goes Quiet (PRD S-10).
+  const QUIET_MS = opts.quietMs ?? 20_000
+  let lastSpeech = 0
+  let quietTimer: ReturnType<typeof setTimeout> | undefined
+  const inConversation = () => Date.now() - lastSpeech < QUIET_MS
+  function heard() {
+    const was = inConversation()
+    lastSpeech = Date.now()
+    clearTimeout(quietTimer)
+    quietTimer = setTimeout(refresh, QUIET_MS + 50)
+    if (!was) refresh()
+  }
   // Times on the lens follow the glasses' time zone (sent on connect), falling back to KEPT_TZ.
   let timeZone = process.env.KEPT_TZ || undefined
   const hhmm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone })
@@ -68,7 +80,8 @@ export function createDesk(
       return { ...(JSON.parse(top.view_json) as CardView), type: 'card', id: top.id, version: approval(top.approval_id)?.version ?? 1, position: { i: 1, n: pending.length } }
     }
     const held = (db.prepare("SELECT COUNT(*) AS n FROM cards WHERE status = 'held'").get() as { n: number }).n
-    return { type: 'ambient', mode: 'ears', context: 'Between', waiting: held, errands: 0 } // mode is the session's
+    const quiet = inConversation()
+    return { type: 'ambient', mode: 'ears', context: quiet ? 'In conversation' : 'Between', waiting: held, errands: 0, quiet } // mode is the session's
   }
   const refresh = () => show(view())
 
@@ -117,7 +130,7 @@ export function createDesk(
   for (const a of db.prepare("SELECT card_id FROM approvals WHERE status = 'executing'").all() as ApprovalRow[]) setCard(a.card_id, 'held')
   db.prepare("UPDATE approvals SET status = 'unknown' WHERE status = 'executing'").run()
 
-  return { add, act, view, refresh, setTimeZone, stop: () => timers.forEach(clearTimeout) }
+  return { add, act, view, refresh, heard, setTimeZone, stop: () => (timers.forEach(clearTimeout), clearTimeout(quietTimer)) }
 }
 
 export type Desk = ReturnType<typeof createDesk>

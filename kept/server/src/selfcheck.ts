@@ -6,6 +6,8 @@ import WebSocket from 'ws'
 import { CLOSE_UNPAIRED, FRAME } from '../../shared/protocol.ts'
 import type { AmbientView, CardView, NoticeView, UndoView, View } from '../../shared/protocol.ts'
 import { createDesk } from './desk.ts'
+import { cardFor, keyOf } from './cards.ts'
+import type { Detected } from './detector.ts'
 import { openDb } from './db.ts'
 import { createApp } from './app.ts'
 import { confirmPairing, deviceForToken, pairingStatus, startPairing } from './pairing.ts'
@@ -114,6 +116,36 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   createDesk(db3, () => {}, { holdMs: 5, execute: async () => (calls3++, { ok: true }) }).stop()
   assert.equal((db3.prepare('SELECT status FROM approvals WHERE card_id = ?').get(r) as { status: string }).status, 'unknown')
   assert.equal(calls3, 0)
+}
+
+// Detections → cards: promise with a draft gets Send + approval; no draft, no Send; schedule and
+// their promises never send. Duplicate keys survive name spacing/case.
+{
+  const base = { quote: "I'll send you the deck", speaker: 'self', who: 'Sam Okafor', what: 'deck', due: 'tonight', channel: 'telegram', action: 'Send Sam the deck', draft: 'Hi Sam, here is the deck.', confidence: 0.9 } as Detected
+  const p = cardFor({ ...base, kind: 'self_promise' })
+  assert.equal(p.card.head, 'YOU SAID · tonight')
+  assert.equal(p.approval?.label, 'Sending to Sam')
+  assert.deepEqual(p.card.actions.map((a) => a.id), ['send', 'edit', 'later', 'drop'])
+  assert.ok((p.card.detail ?? '').startsWith('Telegram → Sam Okafor\n"Hi Sam'))
+  const noDraft = cardFor({ ...base, kind: 'self_promise', draft: '' })
+  assert.equal(noDraft.approval, undefined)
+  assert.ok(!noDraft.card.actions.some((a) => a.id === 'send'))
+  assert.equal(cardFor({ ...base, kind: 'schedule_request' }).card.kind, 'schedule')
+  assert.equal(cardFor({ ...base, kind: 'their_promise' }).approval, undefined)
+  assert.equal(keyOf({ ...base, kind: 'self_promise' }), keyOf({ ...base, kind: 'self_promise', who: 'SAM  Okafor' }))
+}
+
+// Speech → Quiet lens; 20 s (here 30 ms) of silence → back to the Glance.
+{
+  const db = openDb(':memory:')
+  const shown: View[] = []
+  const d = createDesk(db, (v) => shown.push(v), { quietMs: 30 })
+  assert.equal((d.view() as AmbientView).quiet, false)
+  d.heard()
+  assert.equal((shown.at(-1) as AmbientView).quiet, true)
+  await new Promise((r) => setTimeout(r, 120)) // refresh fires at quietMs + 50
+  assert.equal((shown.at(-1) as AmbientView).quiet, false)
+  d.stop()
 }
 
 // HTTP + WebSocket end to end.

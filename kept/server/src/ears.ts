@@ -95,3 +95,17 @@ export function openLiveStt(key: string, onUtterance: (text: string) => void, on
     },
   }
 }
+
+// One-shot transcription of a buffer (Mark-only mode sends the last 30 s only when the wearer taps).
+export async function transcribeOnce(key: string, pcm: Uint8Array): Promise<string> {
+  const qs = new URLSearchParams({ model: 'nova-3', encoding: 'linear16', sample_rate: '16000', channels: '1', smart_format: 'true', mip_opt_out: 'true' })
+  const res = await fetch(`https://api.deepgram.com/v1/listen?${qs}`, {
+    method: 'POST',
+    headers: { authorization: `Token ${key}`, 'content-type': 'application/octet-stream' },
+    body: new Uint8Array(pcm), // a fresh ArrayBuffer-backed copy (fetch body typing)
+    signal: AbortSignal.timeout(20_000),
+  })
+  if (!res.ok) throw new Error(`deepgram ${res.status}: ${(await res.text()).slice(0, 200)}`)
+  const j = (await res.json()) as any
+  return String(j.results?.channels?.[0]?.alternatives?.[0]?.transcript ?? '').trim()
+}
