@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { OsEventTypeList as E, validateEvenHubPageContainer, type EvenHubEvent } from '@evenrealities/even_hub_sdk'
 import type { CardView } from '../../shared/protocol.ts'
 import { FRAME } from '../../shared/protocol.ts'
-import { ambientPage, artKey, cardPage, deskPage, noticePage, pairPage, shapeOf, toContainer, undoPage, type ImagePart, type Page } from './layouts.ts'
+import { ambientPage, artKey, cardPage, isStrip, stripGeometry, deskPage, noticePage, pairPage, shapeOf, toContainer, undoPage, type ImagePart, type Page } from './layouts.ts'
 import { dotLayout, hasGlyph } from '../../shared/dotfont.ts'
 import { capBytes, fit, lines, LINE, PAD } from './fit.ts'
 import { route } from './input.ts'
@@ -27,6 +27,7 @@ const pages: Page[] = [
   noticePage({ type: 'notice', text: '√ Sent · 10:04', hero: 'SENT' }, 'ears'),
   cardPage(card, 'ears', null),
   cardPage({ ...card, say: "Noon's taken. 3:40?", flags: [] }, 'ears', 'Listening ━━──'),
+  cardPage({ ...card, kind: 'schedule', head: 'THEY ASKED · Thu 12:00?', action: 'Taken: Design review 11:30-13:00', say: "Noon's taken. 1:20?", strip: { day: 'Thu', from: '09:00', to: '18:00', busy: [['11:30', '13:00']], asked: ['12:00', '12:30'], offer: ['13:20', '13:50'] }, actions: [{ id: 'send', label: 'Invite 13:20' }, { id: 'later', label: 'Later' }, { id: 'drop', label: 'Drop' }], flags: [] }, 'ears', null),
   undoPage({ type: 'undo', cardId: 'c1', head: 'Telegram → Sam', label: 'Sending to Sam', ms: 5000 }, 2500, 'ears'),
   deskPage({ type: 'desk', head: 'Coffee w/ Sam · 14 min · 2 done', items: [{ id: 'a', label: '√ One-pager → Sam' }, { id: 'b', label: '· Intro to Priya — held' }] }, 'ears'),
 ]
@@ -48,9 +49,12 @@ for (const page of pages) {
     if (p.kind === 'list') assert.ok(p.items.length <= 20 && p.items.every((i) => new TextEncoder().encode(i).length <= 63), `${p.name} items ≤ 63 bytes`)
     if (p.kind === 'image') {
       assert.ok(p.w >= 20 && p.w <= 288 && p.h >= 20 && p.h <= 144, `${page.layout}/${p.name}: image containers are 20–288 × 20–144`)
-      const art = dotLayout(p.art.dots)
-      assert.ok(art.cols * p.art.pitch <= p.w && art.rows * p.art.pitch <= p.h, `${page.layout}/${p.name}: dot art overflows`)
-      assert.ok([...p.art.dots].every(hasGlyph), `${page.layout}/${p.name}: a character has no dot glyph`)
+      if (!isStrip(p.art)) {
+        const dots = p.art.dots
+        const art = dotLayout(dots)
+        assert.ok(art.cols * p.art.pitch <= p.w && art.rows * p.art.pitch <= p.h, `${page.layout}/${p.name}: dot art overflows`)
+        assert.ok([...dots].every(hasGlyph), `${page.layout}/${p.name}: a character has no dot glyph`)
+      }
     }
   }
   for (const m of page.menu ?? []) assert.ok(new TextEncoder().encode(m.name).length <= 16, `menu label ${m.name}`)
@@ -66,6 +70,14 @@ assert.notEqual(clock(glance('▁▁▁', 41)), clock(glance('▁▁▁', 42)), 
 assert.equal(clock(glance('▁▁▁', 41)), clock(glance('▅▇▃', 41)), 'meter ticks do not repaint images')
 assert.notEqual(shapeOf(cardPage(card, 'ears', null)), shapeOf(cardPage({ ...card, version: 2 }, 'ears', null)))
 assert.equal(shapeOf(cardPage(card, 'ears', null)), shapeOf(cardPage(card, 'ears', 'Listening ━━──')), 'PTT only changes text')
+
+// Strip geometry: 09:00-18:00 over 288 px; ticks every hour; segments in order and in bounds.
+{
+  const g = stripGeometry({ day: 'Thu', from: '09:00', to: '18:00', busy: [['11:30', '13:00']], asked: ['12:00', '12:30'], offer: ['13:20', '13:50'] }, 288)
+  assert.equal(g.ticks.length, 10)
+  assert.deepEqual([g.ticks[0], g.ticks.at(-1)], [0, 287])
+  assert.ok(g.busy[0][0] < g.asked![0] && g.asked![1] < g.offer![0] && g.offer![1] <= 287)
+}
 
 // ── Fitting ──────────────────────────────────────────────────────────────────────
 assert.equal(fit('short', 2), 'short')

@@ -13,7 +13,26 @@ export const M = 8
 export const RAIL = 36
 
 // Dot-matrix art drawn into an image container (≤ 288×144, 4-bit). `pitch` = px per dot.
-export type Art = { dots: string; pitch: number; tone?: number; align?: 'left' | 'center' }
+export type Strip = NonNullable<CardView['strip']>
+export type DotArt = { dots: string; pitch: number; tone?: number; align?: 'left' | 'center' }
+export type StripArt = { strip: Strip }
+export type Art = DotArt | StripArt
+export const isStrip = (a: Art): a is StripArt => 'strip' in a
+
+// Free/busy strip geometry (px), shared by the lens image and the phone mirror.
+const minutes = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number)
+  return h * 60 + m
+}
+export function stripGeometry(s: Strip, w: number) {
+  const from = minutes(s.from)
+  const span = Math.max(1, minutes(s.to) - from)
+  const x = (hhmm: string) => Math.round(((minutes(hhmm) - from) / span) * (w - 1))
+  const seg = (r: [string, string]) => [x(r[0]), Math.max(x(r[0]) + 2, x(r[1]))] as [number, number]
+  const ticks: number[] = []
+  for (let h = Math.ceil(from / 60) * 60; h <= from + span; h += 60) ticks.push(Math.round(((h - from) / span) * (w - 1)))
+  return { busy: s.busy.map(seg), asked: s.asked && seg(s.asked), offer: s.offer && seg(s.offer), ticks }
+}
 
 export type TextPart = { kind: 'text'; id: number; name: string; x: number; y: number; w: number; h: number; z: number; color?: number; capture?: boolean; content: string }
 export type ListPart = { kind: 'list'; id: number; name: string; x: number; y: number; w: number; h: number; z: number; items: string[] }
@@ -119,6 +138,20 @@ const FLAG_LABEL = { newRecipient: 'NEW RECIPIENT', externalShare: 'EXTERNAL SHA
 export function cardPage(v: CardView, mode: Mode, listening: string | null): Page {
   const flag = v.flags.length ? `! ${FLAG_LABEL[v.flags[0]]} · ` : ''
   const pos = v.position && v.position.n > 1 ? ` · ${v.position.i}/${v.position.n}` : ''
+  if (v.strip) {
+    // L3 schedule: what clashes, the day as a strip (asked = outline, offer = bright), what to say.
+    return {
+      layout: `card:${v.id}:${v.version}`,
+      parts: [
+        text(1, 'head', 0, RAIL, 5, listening ?? fitOne(flag + v.head + pos), flag ? TONE.loud : TONE.quiet),
+        text(2, 'action', RAIL, RAIL, 4, fitOne(v.action), TONE.body),
+        image(5, 'strip', M, 76, 288, 24, 6, { strip: v.strip }),
+        text(3, 'say', 100, 58, 3, fit(v.say ? `Say: "${v.say}"` : (v.detail ?? ''), 2), TONE.loud),
+        actions(160, v.actions.map((a) => a.label)),
+      ],
+      menu: menu(mode),
+    }
+  }
   const detail = v.say ? `Say: "${v.say}"` : (v.detail ?? '')
   return {
     layout: `card:${v.id}:${v.version}`,
