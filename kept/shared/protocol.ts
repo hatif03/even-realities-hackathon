@@ -27,7 +27,9 @@ export type DeskView = { type: 'desk'; head: string; items: Action[] }
 // One dim line: errors ("! Offline · retrying") and confirmations ("√ Sent to Sam · 10:04").
 // `hero`: an optional dot-matrix word for moments that deserve it ("SENT").
 export type NoticeView = { type: 'notice'; text: string; hero?: string }
-export type View = AmbientView | CardView | UndoView | DeskView | NoticeView
+// Ask: the wearer's question, the answer (or "Thinking…"), its source, and what to do next.
+export type AnswerView = { type: 'answer'; id: string; question: string; answer: string; source: string; actions: Action[] }
+export type View = AmbientView | CardView | UndoView | DeskView | NoticeView | AnswerView
 
 export type ClientMsg =
   | { t: 'hello'; mode: Mode; launch: string; sdk: string; tz: string }

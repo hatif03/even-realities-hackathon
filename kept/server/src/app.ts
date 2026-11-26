@@ -141,6 +141,11 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
         sessions.forEach((s) => s.inject(String(text), role))
         return json(200, { delivered: sessions.size })
       }
+      if (route === 'POST /dev/ask' && dev) {
+        const { question, cardId, instruction } = await readJson(req)
+        for (const s of sessions) void (cardId ? s.edit(String(cardId), String(instruction)) : s.ask(String(question)))
+        return json(200, { delivered: sessions.size })
+      }
       if (route === 'POST /dev/card' && dev) {
         const { card, approval } = await readJson(req)
         return json(200, { id: desk.add(card, approval) })

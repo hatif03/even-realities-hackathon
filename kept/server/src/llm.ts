@@ -61,3 +61,15 @@ export async function chat(req: ChatRequest, attempts = 3): Promise<ChatResult> 
     await sleep(retryAfter > 0 ? retryAfter * 1000 : 500 * 2 ** i)
   }
 }
+
+// Structured output, read tolerantly: K2 occasionally wraps the JSON in reasoning text.
+export function parseJson<T>(content: string): T {
+  try {
+    return JSON.parse(content) as T
+  } catch {
+    const a = content.indexOf('{')
+    const b = content.lastIndexOf('}')
+    if (a >= 0 && b > a) return JSON.parse(content.slice(a, b + 1)) as T
+    throw new Error(`model returned no JSON: ${content.slice(0, 80)}`)
+  }
+}

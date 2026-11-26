@@ -1,7 +1,7 @@
 import './companion.css'
 import { AudioInputSource, CreateStartUpPageContainer, ImageRawDataUpdate, ImageRawDataUpdateResult, RebuildPageContainer, StartUpPageCreateResult, TextContainerUpgrade, waitForEvenAppBridge, type AudioEventPayload } from '@evenrealities/even_hub_sdk'
 import { CLOSE_UNPAIRED, FRAME, ROLE, type ClientMsg, type Mode, type ServerMsg, type View } from '../../shared/protocol.ts'
-import { ambientPage, artKey, cardPage, deskPage, noticePage, MENU, pairPage, shapeOf, toContainer, undoPage, type ImagePart, type Page, type TextPart } from './layouts.ts'
+import { ambientPage, answerPage, artKey, cardPage, deskPage, noticePage, MENU, pairPage, shapeOf, toContainer, undoPage, type ImagePart, type Page, type TextPart } from './layouts.ts'
 import { artPng } from './art.ts'
 import { renderCompanion } from './companion.ts'
 import { route, type Intent } from './input.ts'
@@ -45,6 +45,8 @@ function pageNow(): Page {
       return deskPage(view, mode)
     case 'notice':
       return noticePage(view, mode)
+    case 'answer':
+      return answerPage(view, mode)
   }
 }
 
@@ -197,6 +199,11 @@ function onIntent(i: Intent & { source: number }) {
     }
     case 'undo':
       return void send({ t: 'action', cardId: view.cardId, actionId: 'undo', version: 0 })
+    case 'answer': {
+      const a = view.actions[i.index]
+      if (a) send({ t: 'action', cardId: view.id, actionId: a.id, version: 0 })
+      return
+    }
     case 'desk': {
       const it = view.items[i.index]
       if (it) send({ t: 'action', cardId: 'desk', actionId: it.id, version: 0 })

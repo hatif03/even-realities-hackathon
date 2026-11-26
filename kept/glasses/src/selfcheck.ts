@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { OsEventTypeList as E, validateEvenHubPageContainer, type EvenHubEvent } from '@evenrealities/even_hub_sdk'
 import type { CardView } from '../../shared/protocol.ts'
 import { FRAME } from '../../shared/protocol.ts'
-import { ambientPage, artKey, cardPage, isStrip, stripGeometry, deskPage, noticePage, pairPage, shapeOf, toContainer, undoPage, type ImagePart, type Page } from './layouts.ts'
+import { ambientPage, answerPage, artKey, cardPage, isStrip, stripGeometry, deskPage, noticePage, pairPage, shapeOf, toContainer, undoPage, type ImagePart, type Page } from './layouts.ts'
 import { dotLayout, hasGlyph } from '../../shared/dotfont.ts'
 import { capBytes, fit, lines, LINE, PAD } from './fit.ts'
 import { route } from './input.ts'
@@ -28,6 +28,8 @@ const pages: Page[] = [
   cardPage(card, 'ears', null),
   cardPage({ ...card, say: "Noon's taken. 3:40?", flags: [] }, 'ears', 'Listening ━━──'),
   cardPage({ ...card, kind: 'schedule', head: 'THEY ASKED · Thu 12:00?', action: 'Taken: Design review 11:30-13:00', say: "Noon's taken. 1:20?", strip: { day: 'Thu', from: '09:00', to: '18:00', busy: [['11:30', '13:00']], asked: ['12:00', '12:30'], offer: ['13:20', '13:50'] }, actions: [{ id: 'send', label: 'Invite 13:20' }, { id: 'later', label: 'Later' }, { id: 'drop', label: 'Drop' }], flags: [] }, 'ears', null),
+  answerPage({ type: 'answer', id: 'a1', question: 'What did Sam say about the round, and when does it close?', answer: 'Sam is raising a $4M seed, closing mid-December, and wants a lead investor confirmed by 5 December at the latest.', source: 'Sam · Telegram · 21 Nov', actions: [{ id: 'done', label: 'Done' }] }, 'ears'),
+  answerPage({ type: 'answer', id: 'a2', question: 'When is my design review?', answer: 'Thinking…', source: 'When is my design review?', actions: [{ id: 'cancel', label: 'Cancel' }] }, 'ears'),
   undoPage({ type: 'undo', cardId: 'c1', head: 'Telegram → Sam', label: 'Sending to Sam', ms: 5000 }, 2500, 'ears'),
   deskPage({ type: 'desk', head: 'Coffee w/ Sam · 14 min · 2 done', items: [{ id: 'a', label: '√ One-pager → Sam' }, { id: 'b', label: '· Intro to Priya — held' }] }, 'ears'),
 ]

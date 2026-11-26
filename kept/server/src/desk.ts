@@ -146,6 +146,27 @@ export function createDesk(
   for (const a of db.prepare("SELECT card_id FROM approvals WHERE status = 'executing'").all() as ApprovalRow[]) setCard(a.card_id, 'held')
   db.prepare("UPDATE approvals SET status = 'unknown' WHERE status = 'executing'").run()
 
+  // Edit by voice: new draft text on a pending card. The version bumps, so an approval tapped on a screen
+  // that still showed the old text is refused (S-31).
+  function updateDraft(cardId: string, text: string) {
+    const c = card(cardId)
+    const a = approval(c?.approval_id ?? null)
+    if (!c || !a || a.status !== 'pending' || c.status !== 'pending') return false
+    const payload = JSON.parse(a.payload_json) as { text?: string }
+    if (typeof payload.text !== 'string') return false
+    const view = JSON.parse(c.view_json) as CardView
+    const quoted = `"${payload.text}"`
+    view.detail = view.detail?.includes(quoted) ? view.detail.replace(quoted, `"${text}"`) : `${view.detail ?? ''}\n"${text}"`.trim()
+    db.prepare('UPDATE approvals SET payload_json = ?, version = version + 1 WHERE id = ?').run(JSON.stringify({ ...payload, text }), a.id)
+    db.prepare('UPDATE cards SET view_json = ? WHERE id = ?').run(JSON.stringify(view), c.id)
+    refresh()
+    return true
+  }
+  const draftOf = (cardId: string) => {
+    const a = approval(card(cardId)?.approval_id ?? null)
+    return a ? (JSON.parse(a.payload_json) as { text?: string }).text : undefined
+  }
+
   // For the dashboard: what is waiting, held, and recently settled.
   function list() {
     const rows = db.prepare("SELECT c.id, c.view_json, c.status, c.created_at, a.status AS a_status FROM cards c LEFT JOIN approvals a ON a.id = c.approval_id ORDER BY c.created_at DESC LIMIT 40").all() as { id: string; view_json: string; status: string; created_at: number; a_status: string | null }[]
@@ -155,7 +176,7 @@ export function createDesk(
     })
   }
 
-  return { add, act, view, refresh, heard, setTimeZone, card: cardInfo, list, on: (fn: (e: DeskEvent) => void) => listeners.push(fn), stop: () => (timers.forEach(clearTimeout), clearTimeout(quietTimer)) }
+  return { add, act, view, refresh, heard, setTimeZone, card: cardInfo, list, updateDraft, draftOf, on: (fn: (e: DeskEvent) => void) => listeners.push(fn), stop: () => (timers.forEach(clearTimeout), clearTimeout(quietTimer)) }
 }
 
 export type Desk = ReturnType<typeof createDesk>

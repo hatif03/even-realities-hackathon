@@ -1,7 +1,7 @@
 // Screens as data (PRD §5.3; design: docs/hackathon/design/kept-ui.md). The renderer diffs two pages:
 // same shape → text upgrades / image repaints, new shape → rebuildPageContainer. No bridge, no DOM here.
 import { ImageContainerProperty, ListContainerProperty, ListItemContainerProperty, MenuContainerProperty, MenuItemProperty, TextContainerProperty } from '@evenrealities/even_hub_sdk'
-import type { AmbientView, CardView, DeskView, Mode, NoticeView, UndoView } from '../../shared/protocol.ts'
+import type { AmbientView, AnswerView, CardView, DeskView, Mode, NoticeView, UndoView } from '../../shared/protocol.ts'
 import { capBytes, fit, fitOne, width, H, INNER, PAD, W } from './fit.ts'
 
 // ── Tokens ─────────────────────────────────────────────────────────────────────
@@ -160,6 +160,20 @@ export function cardPage(v: CardView, mode: Mode, listening: string | null): Pag
       text(2, 'action', RAIL, 62, 3, fit(v.action, 2), TONE.loud),
       text(3, 'detail', 98, 62, 2, fit(detail, 2), v.say ? TONE.loud : TONE.body),
       actions(160, v.actions.map((a) => a.label)),
+    ],
+    menu: menu(mode),
+  }
+}
+
+// L4 Ask: the question (quiet), the answer (loud, ≤ 3 lines), where it came from, then Done.
+export function answerPage(v: AnswerView, mode: Mode): Page {
+  return {
+    layout: `answer:${v.id}`,
+    parts: [
+      text(1, 'head', 0, RAIL, 4, fitOne(`ASK · ${v.question}`), TONE.quiet),
+      text(2, 'answer', RAIL, 89, 3, fit(v.answer, 3), TONE.loud),
+      text(3, 'source', 125, RAIL, 2, fitOne(v.source), TONE.body),
+      actions(162, v.actions.map((a) => a.label)),
     ],
     menu: menu(mode),
   }

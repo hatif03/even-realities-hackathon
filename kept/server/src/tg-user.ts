@@ -90,6 +90,19 @@ export function createTgUser(db: Db) {
     return pick ? { id: String(pick.id), display: pick.title ?? who } : null
   }
 
+  // Global search over the wearer's chats, newest first. Read-only (Ask).
+  async function search(q: string, limit = 6) {
+    if (!client || !q.trim()) return []
+    const msgs = await client.getMessages(undefined, { search: q, limit })
+    return Promise.all(
+      msgs.filter((m) => m.message).map(async (m) => {
+        const chat = (await m.getChat().catch(() => undefined)) as { title?: string; firstName?: string; lastName?: string } | undefined
+        const name = chat?.title ?? [chat?.firstName, chat?.lastName].filter(Boolean).join(' ')
+        return { who: name || 'Telegram', when: m.date * 1000, text: m.message.slice(0, 300), out: Boolean(m.out) }
+      }),
+    )
+  }
+
   // Only the executor calls this, with an approved payload.
   async function send(peerId: string, text: string) {
     if (!client) throw new Error('Telegram account not connected')
@@ -98,7 +111,7 @@ export function createTgUser(db: Db) {
     return String(m.id)
   }
 
-  return { connect, startLogin, submitCode, submitPassword, resolve, send, connected: () => Boolean(client), me: () => getSetting(db, 'tg.me') }
+  return { connect, startLogin, submitCode, submitPassword, resolve, search, send, connected: () => Boolean(client), me: () => getSetting(db, 'tg.me') }
 }
 
 export type TgUser = ReturnType<typeof createTgUser>

@@ -1,7 +1,7 @@
 // Detector (PRD §6.5): finds promises and requests in the last few utterances and drafts the follow-up
 // in the same call, so a card can reach the lens fast. Precision over recall: an unwanted card in a
 // meeting costs more than a missed one (the wearer can always Mark).
-import { chat } from './llm.ts'
+import { chat, parseJson } from './llm.ts'
 
 export type Kind = 'self_promise' | 'request_to_me' | 'their_promise' | 'schedule_request' | 'intro_offer'
 export type Detected = {
@@ -85,7 +85,7 @@ export async function detect(lines: { text: string; role: string }[], ctx: { now
   const res = await chat({ messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }], schema: { name: 'detections', schema: SCHEMA }, maxTokens: 1200, timeoutMs: 20_000 })
   let items: Detected[] = []
   try {
-    items = (JSON.parse(res.content).items ?? [])
+    items = (parseJson<{ items?: Detected[] }>(res.content).items ?? [])
       .filter((i: Detected) => KINDS.includes(i.kind) && i.action)
       .map((i: Detected) => (/[[\]{}]/.test(i.draft) ? { ...i, draft: '' } : i)) // a template is not a draft
   } catch {

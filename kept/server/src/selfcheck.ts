@@ -109,6 +109,18 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   assert.equal((last() as CardView).id, b)
   desk.act(b, 'drop', 1)
   assert.deepEqual([last().type, (last() as AmbientView).waiting], ['ambient', 1], 'held cards count as waiting')
+  // Edit by voice: new text and version; a tap on the stale version is refused, the fresh one works.
+  const e = desk.add(newCard('E'), { kind: 'dev.log', payload: { to: 'sam', text: 'Hi Sam, here is the deck.' }, label: 'Sending to Sam' })
+  desk.act(c, 'drop', 1) // clear the held card so E is on top
+  assert.equal(desk.draftOf(e), 'Hi Sam, here is the deck.')
+  assert.ok(desk.updateDraft(e, 'Deck attached, Sam.'))
+  const edited = shown.at(-1) as CardView
+  assert.deepEqual([edited.id, edited.version], [e, 2])
+  assert.ok(edited.detail?.includes('"Deck attached, Sam."') && !edited.detail.includes('here is the deck'))
+  desk.act(e, 'send', 1)
+  assert.equal(shown.at(-1)!.type, 'card', 'stale version refused after an edit')
+  desk.act(e, 'send', 2)
+  assert.equal(shown.at(-1)!.type, 'undo')
   desk.stop()
 
   // A failed send goes back to pending and says so; the card stays.

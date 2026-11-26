@@ -59,6 +59,8 @@ function status(view: View, paired: boolean, pairing: boolean): string {
       return 'Desk open'
     case 'notice':
       return view.text
+    case 'answer':
+      return `Asked: ${view.question}`
   }
 }
 

@@ -1,5 +1,7 @@
 import type { WebSocket } from 'ws'
-import type { ClientMsg, Mode, ServerMsg, View } from '../../shared/protocol.ts'
+import type { AnswerView, ClientMsg, Mode, ServerMsg, View } from '../../shared/protocol.ts'
+import { randomUUID } from 'node:crypto'
+import { ask, rewriteDraft } from './ask.ts'
 import { FRAME } from '../../shared/protocol.ts'
 import type { Db } from './db.ts'
 import type { Desk } from './desk.ts'
@@ -15,6 +17,8 @@ export type Session = {
   deviceId: string
   mode(): Mode
   inject(text: string, role?: Role): void
+  ask(question: string): Promise<void>
+  edit(cardId: string, instruction: string): Promise<void>
   show(view: View): void
 }
 
@@ -31,9 +35,61 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
   let frameRole: Role = 'unknown'
   let tz = process.env.KEPT_TZ || 'UTC' // replaced by the glasses' zone on hello
   let view: View = desk.view()
+  let deskView: View = view
+  let overlay: AnswerView | null = null // an Ask answer stays up until dismissed; Desk updates wait behind it
   const send = (m: ServerMsg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m))
   // Desk views are per user; the ambient mode is this device's.
-  const show = (v: View) => send({ t: 'view', view: (view = v.type === 'ambient' ? { ...v, mode } : v) })
+  const present = (v: View) => send({ t: 'view', view: (view = v.type === 'ambient' ? { ...v, mode } : v) })
+  function show(v: View) {
+    deskView = v
+    if (!overlay) present(v)
+  }
+  const showOverlay = (o: AnswerView) => present((overlay = o))
+  function clearOverlay() {
+    overlay = null
+    present(deskView)
+  }
+
+  // Ask: a spoken question → "Thinking…" → answer + source. Cancel or Done returns to the Desk.
+  async function runAsk(question: string) {
+    const id = randomUUID()
+    const base = { type: 'answer' as const, id, question }
+    showOverlay({ ...base, answer: 'Thinking…', source: question.slice(0, 60), actions: [{ id: 'cancel', label: 'Cancel' }] })
+    try {
+      const a = await ask(question, { db, tz, google: Boolean(googleEmail(db)), telegram: tg?.connected() ? tg.search : null })
+      console.log(`[ask] ${a.snippets} items · ${a.source || 'no source'}`)
+      if (overlay?.id === id) showOverlay({ ...base, answer: a.answer, source: a.source, actions: [{ id: 'done', label: 'Done' }] })
+    } catch (err) {
+      console.warn('[ask] failed:', (err as Error).message)
+      if (overlay?.id === id) showOverlay({ ...base, answer: "Couldn't answer that right now.", source: '', actions: [{ id: 'done', label: 'Done' }] })
+    }
+  }
+
+  // Edit by voice: "make it shorter" → the card's draft is rewritten; still unsent until a tap.
+  async function runEdit(cardId: string, instruction: string) {
+    const draft = desk.draftOf(cardId)
+    if (!draft) return show({ type: 'notice', text: 'Nothing to edit on that card' })
+    try {
+      const text = await rewriteDraft(draft, instruction)
+      if (text) desk.updateDraft(cardId, text)
+    } catch (err) {
+      console.warn('[edit] failed:', (err as Error).message)
+    }
+  }
+
+  // Push-to-talk audio: collected while the wearer holds (≤ 20 s), transcribed once on release.
+  let ptt: { purpose: 'ask' | 'edit'; cardId?: string; frames: Buffer[] } | null = null
+  async function endPtt() {
+    if (!ptt) return
+    const { purpose, cardId, frames } = ptt
+    ptt = null
+    if (!key || !frames.length) return
+    const text = await transcribeOnce(key, Buffer.concat(frames)).catch((err) => (console.warn('[ptt] transcription failed:', err.message), ''))
+    if (!text) return show({ type: 'notice', text: "Didn't catch that" })
+    console.log(`[ptt:${purpose}] ${text.length} chars`)
+    if (purpose === 'edit' && cardId) await runEdit(cardId, text)
+    else await runAsk(text)
+  }
 
   function onUtterance(text: string, role: Role = frameRole) {
     const now = Date.now()
@@ -119,7 +175,7 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
             .catch((err) => console.warn('[mark] transcription failed:', err.message))
         }
       } else if (buf[0] === FRAME.ptt) {
-        // T-21/T-22: push-to-talk audio for Ask / Edit
+        if (ptt && ptt.frames.length < 200) ptt.frames.push(Buffer.from(buf.subarray(1)))
       }
       return
     }
@@ -150,7 +206,15 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
       case 'input':
         console.log(`[input] ${msg.kind} on ${msg.layout} from source ${msg.source}`)
         break
+      case 'ptt':
+        if (msg.phase === 'start') ptt = { purpose: msg.purpose, cardId: msg.cardId, frames: [] }
+        else void endPtt()
+        break
       case 'action':
+        if (overlay && msg.cardId === overlay.id) {
+          clearOverlay()
+          break
+        }
         console.log(`[action] ${msg.actionId} on ${msg.cardId} v${msg.version}`)
         desk.act(msg.cardId, msg.actionId, msg.version, 'lens')
         break
@@ -160,5 +224,5 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
   })
   ws.on('close', () => stt?.close())
 
-  return { deviceId: device.id, mode: () => mode, inject: onUtterance, show }
+  return { deviceId: device.id, mode: () => mode, inject: onUtterance, show, ask: runAsk, edit: runEdit }
 }
