@@ -30,12 +30,12 @@ export const localHHMM = (utcMs: number, tz: string) =>
 export const localDay = (utcMs: number, tz: string) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short' }).format(new Date(utcMs))
 export const localDate = (utcMs: number, tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(utcMs)) // YYYY-MM-DD
 
-// Spoken time: 12:00 → "noon", 15:40 → "3:40", 09:00 → "9".
+// Spoken time: 12:00 → "noon", 15:40 → "3:40", 13:00 → "1 pm" (a bare "1?" is unclear said aloud).
 export function sayTime(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number)
   if (h === 12 && m === 0) return 'noon'
   const h12 = h % 12 || 12
-  return m ? `${h12}:${String(m).padStart(2, '0')}` : String(h12)
+  return m ? `${h12}:${String(m).padStart(2, '0')}` : `${h12} ${h < 12 ? 'am' : 'pm'}`
 }
 
 // ── Planning ──────────────────────────────────────────────────────────────────

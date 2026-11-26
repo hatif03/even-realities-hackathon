@@ -168,7 +168,7 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   assert.equal(localHHMM(at('15:40'), tz), '15:40')
   assert.equal(new Date(zonedToUtc('2026-03-29T12:00', 'Europe/London')).toISOString(), '2026-03-29T11:00:00.000Z', 'BST after the spring change')
   assert.equal(new Date(zonedToUtc('2026-03-28T12:00', 'Europe/London')).toISOString(), '2026-03-28T12:00:00.000Z', 'GMT before it')
-  assert.deepEqual([sayTime('12:00'), sayTime('15:40'), sayTime('09:00')], ['noon', '3:40', '9'])
+  assert.deepEqual([sayTime('12:00'), sayTime('15:40'), sayTime('09:00')], ['noon', '3:40', '9 am'])
 
   const review = { start: at('11:30'), end: at('13:00'), title: 'Design review' }
   const standup = { start: at('13:00'), end: at('13:20'), title: 'Standup' }
