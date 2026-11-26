@@ -8,7 +8,7 @@ import type { AmbientView, CardView, NoticeView, UndoView, View } from '../../sh
 import { createDesk } from './desk.ts'
 import { randomBytes } from 'node:crypto'
 import { getSecret, putSecret, unseal } from './secrets.ts'
-import { cardFor, keyOf } from './cards.ts'
+import { cardFor, keyOf, routeTelegram } from './cards.ts'
 import type { Detected } from './detector.ts'
 import { openDb } from './db.ts'
 import { createApp } from './app.ts'
@@ -148,6 +148,15 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   assert.equal(cardFor({ ...base, kind: 'schedule_request' }).card.kind, 'schedule')
   assert.equal(cardFor({ ...base, kind: 'their_promise' }).approval, undefined)
   assert.equal(keyOf({ ...base, kind: 'self_promise' }), keyOf({ ...base, kind: 'self_promise', who: 'SAM  Okafor' }))
+  // Telegram routing: a unique chat → a real telegram.send to that peer; no match → no Send at all.
+  const sam = { id: '42', display: 'Sam Okafor' }
+  const routed = await routeTelegram(cardFor({ ...base, kind: 'self_promise' }), { ...base, kind: 'self_promise' }, async () => sam)
+  assert.deepEqual([routed.approval?.kind, (routed.approval?.payload as { peerId: string }).peerId], ['telegram.send', '42'])
+  const unknown = await routeTelegram(cardFor({ ...base, kind: 'self_promise' }), { ...base, kind: 'self_promise' }, async () => null)
+  assert.equal(unknown.approval, undefined)
+  assert.ok(!unknown.card.actions.some((a) => a.id === 'send'))
+  const email = { ...base, kind: 'self_promise' as const, channel: 'email' as const }
+  assert.equal((await routeTelegram(cardFor(email), email, async () => sam)).approval?.kind, 'dev.log', 'email promises are not rerouted')
 }
 
 // Speech → Quiet lens; 20 s (here 30 ms) of silence → back to the Glance.

@@ -13,6 +13,11 @@ const adapters: Record<string, Adapter> = {
   },
 }
 
+// Real channels are attached once their client is connected; still only reachable through execute().
+export function useTelegram(tg: { send(peerId: string, text: string): Promise<string> }) {
+  adapters['telegram.send'] = async (p) => ({ ok: true, ref: await tg.send(String(p.peerId), String(p.text)) })
+}
+
 export async function execute(kind: string, payload: unknown): Promise<Result> {
   const adapter = adapters[kind]
   if (!adapter) return { ok: false, error: `no adapter for ${kind}` }

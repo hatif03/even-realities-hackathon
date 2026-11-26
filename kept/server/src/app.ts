@@ -10,6 +10,8 @@ import { createDesk } from './desk.ts'
 import { authUrl, finishAuth, googleConfigured, googleEmail } from './google.ts'
 import { getSetting } from './secrets.ts'
 import { startBot } from './telegram-bot.ts'
+import { createTgUser, tgUserConfigured } from './tg-user.ts'
+import { useTelegram } from './executor.ts'
 
 const PAIR_PAGE = readFileSync(new URL('../web/pair.html', import.meta.url), 'utf8').replace('{{LOGO}}', dotSvg('KEPT', 5))
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization' }
@@ -27,6 +29,11 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
   const sessions = new Set<Session>()
   const desk = createDesk(db, (v) => sessions.forEach((s) => s.show(v)))
   const bot = opts.bot === false ? null : startBot(db, desk)
+  // The wearer's own Telegram account: Kept sends as them, only through approved payloads.
+  const tg = createTgUser(db)
+  useTelegram(tg)
+  if (opts.bot !== false)
+    void tg.connect().then((ok) => ok && console.log(`[telegram] account connected (${tg.me()})`)).catch((err) => console.warn('[telegram] reconnect failed:', err.message))
   // Glasses off (no lens connected) → anything that would send asks in Telegram instead.
   desk.on((e) => {
     if (!bot) return
@@ -45,7 +52,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
     return {
       glasses: { connected: devices.length > 0, mode: devices[0]?.mode() ?? null },
       google: { configured: googleConfigured(), email: googleEmail(db) ?? null, renewBy: connectedAt ? connectedAt + 7 * 864e5 : null },
-      telegram: { configured: Boolean(bot), linked: bot?.linked() ?? false, bot: getSetting(db, 'tg.botUsername') ?? null },
+      telegram: { configured: Boolean(bot), linked: bot?.linked() ?? false, bot: getSetting(db, 'tg.botUsername') ?? null, account: { configured: tgUserConfigured(), connected: tg.connected(), me: tg.connected() ? (tg.me() ?? null) : null } },
       speech: { deepgram: Boolean(process.env.DEEPGRAM_API_KEY) },
       ai: { model: process.env.LLM_MODEL || 'IFM/K2-Horizon-375B-A23B', configured: Boolean(process.env.LLM_API_KEY || process.env.IFM_API_KEY) },
       desk: desk.list(),
@@ -74,11 +81,32 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
       if (route === 'GET /api/status') return json(signedIn(req) ? 200 : 401, signedIn(req) ? { signedIn: true, ...status() } : { signedIn: false })
       if (route === 'POST /api/test-card') {
         if (!signedIn(req)) return json(401, { error: 'sign in' })
+        // With Telegram connected the test is real: a message to your own Saved Messages.
+        const real = tg.connected()
+        const text = 'This is a test from Kept.'
         const id = desk.add(
-          { kind: 'promise', head: 'TEST · from the dashboard', action: 'Send yourself a test message', detail: 'Message → you\n"This is a test from Kept."', actions: [{ id: 'send', label: 'Send' }, { id: 'later', label: 'Later' }, { id: 'drop', label: 'Drop' }], flags: [], priority: 60 },
-          { kind: 'dev.log', payload: { to: 'you', text: 'This is a test from Kept.' }, label: 'Sending test' },
+          { kind: 'promise', head: 'TEST · from the dashboard', action: 'Send yourself a test message', detail: `${real ? 'Telegram → Saved Messages' : 'Dev log → you'}\n"${text}"`, actions: [{ id: 'send', label: 'Send' }, { id: 'later', label: 'Later' }, { id: 'drop', label: 'Drop' }], flags: [], priority: 60 },
+          real ? { kind: 'telegram.send', payload: { peerId: 'me', to: 'Saved Messages', text }, label: 'Sending to you' } : { kind: 'dev.log', payload: { to: 'you', text }, label: 'Sending test' },
         )
         return json(200, { id, popup: sessions.size === 0 && Boolean(bot?.linked()) })
+      }
+      // Telegram account login: phone → code (arrives in the Telegram app) → 2FA password if set.
+      if (route.startsWith('POST /api/tg/')) {
+        if (!signedIn(req)) return json(401, { error: 'sign in' })
+        if (!tgUserConfigured()) return json(400, { error: 'TG_API_ID / TG_API_HASH missing on the server' })
+        const body = await readJson(req)
+        try {
+          if (route === 'POST /api/tg/login') return json(200, { next: 'code', ...(await tg.startLogin(String(body.phone ?? '').trim())) })
+          if (route === 'POST /api/tg/code') return json(200, { next: await tg.submitCode(String(body.code ?? '')) })
+          if (route === 'POST /api/tg/password') {
+            await tg.submitPassword(String(body.password ?? ''))
+            return json(200, { next: 'done' })
+          }
+        } catch (err) {
+          const reason = (err as { errorMessage?: string }).errorMessage ?? (err as Error).message
+          console.warn('[telegram] login step failed:', reason) // never the code or password itself
+          return json(400, { error: reason })
+        }
       }
       if (route === 'POST /api/signout') {
         endWebSession(db, cookie(req))
@@ -134,7 +162,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
     const device = deviceForToken(db, url.searchParams.get('token'))
     wss.handleUpgrade(req, socket, head, (ws) => {
       if (!device) return ws.close(CLOSE_UNPAIRED, 'unpaired')
-      const session = runSession(ws, device, db, desk)
+      const session = runSession(ws, device, db, desk, tg)
       sessions.add(session)
       ws.on('close', () => sessions.delete(session))
     })

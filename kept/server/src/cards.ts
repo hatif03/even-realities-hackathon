@@ -36,3 +36,22 @@ export function cardFor(i: Detected): { card: NewCard; approval?: NewApproval } 
 
 // Same commitment seen again in an overlapping window → same key.
 export const keyOf = (i: Detected) => `${i.kind}:${i.who.toLowerCase()}:${i.what.toLowerCase()}`.replace(/\s+/g, ' ')
+
+// With the wearer's Telegram connected, a promise bound for Telegram (or with no channel said) names
+// the exact chat before it reaches the lens. No unique match → no Send: the wearer edits or holds it.
+export async function routeTelegram(
+  built: { card: NewCard; approval?: NewApproval },
+  i: Detected,
+  resolve: (who: string) => Promise<{ id: string; display: string } | null>,
+) {
+  if (!built.approval || (i.channel !== 'telegram' && i.channel !== 'none')) return built
+  const peer = await resolve(i.who).catch(() => null)
+  if (!peer) {
+    return { card: { ...built.card, detail: `Telegram → ${i.who || 'someone'} (not in your chats)`, actions: built.card.actions.filter((a) => a.id !== 'send') } }
+  }
+  return {
+    card: { ...built.card, detail: `Telegram → ${peer.display}
+"${i.draft}"` },
+    approval: { kind: 'telegram.send', payload: { peerId: peer.id, to: peer.display, text: i.draft }, label: `Sending to ${peer.display.split(' ')[0]}` },
+  }
+}

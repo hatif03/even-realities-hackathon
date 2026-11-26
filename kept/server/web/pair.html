@@ -39,6 +39,9 @@
     .tile .v { font-size: 17px; }
     .tile .s { font: 12px/1.4 var(--mono); color: var(--mute); word-break: break-all; }
     .tile .btn { justify-self: start; padding: 9px 14px; font-size: 11px; }
+    .tgform { display: grid; gap: 8px; }
+    .tgform input { font: 16px/1.2 var(--mono); letter-spacing: 0.04em; text-align: left; padding: 10px 12px; border-radius: 10px; }
+    .tgform .err { font: 12px/1.4 var(--mono); color: var(--accent); min-height: 0; }
     .desk { padding: 6px 0; }
     .row { display: grid; grid-template-columns: 18px 1fr auto; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); align-items: start; }
     .row:first-child { border-top: 0; }
@@ -83,6 +86,14 @@
       <div class="tile" id="t-glasses"><div class="head"><span class="label">Glasses</span><i class="dot"></i></div><div class="v">—</div><div class="s"></div></div>
       <div class="tile" id="t-google"><div class="head"><span class="label">Google</span><i class="dot"></i></div><div class="v">—</div><div class="s"></div><a class="btn" href="/oauth/google/start">Connect</a></div>
       <div class="tile" id="t-telegram"><div class="head"><span class="label">Telegram</span><i class="dot"></i></div><div class="v">—</div><div class="s"></div><button type="button" id="link">Link</button></div>
+      <div class="tile" id="t-account"><div class="head"><span class="label">Telegram account</span><i class="dot"></i></div><div class="v">—</div><div class="s"></div><button type="button" id="tgStart" class="btn">Log in</button>
+        <form id="tgForm" class="tgform" hidden autocomplete="off">
+          <label class="s" for="tgInput" id="tgLabel">Phone, with country code</label>
+          <input id="tgInput" required />
+          <button type="submit" class="btn primary" id="tgGo">Next</button>
+          <div class="err" id="tgErr" role="alert"></div>
+        </form>
+      </div>
       <div class="tile" id="t-speech"><div class="head"><span class="label">Speech</span><i class="dot"></i></div><div class="v">—</div><div class="s"></div></div>
       <div class="tile" id="t-ai"><div class="head"><span class="label">AI</span><i class="dot"></i></div><div class="v">—</div><div class="s"></div></div>
     </section>
@@ -136,6 +147,10 @@
       tile('t-telegram', !st.telegram.configured ? { warn: true, v: 'Not configured', s: 'Set TG_BOT_TOKEN on the server', btn: null }
         : st.telegram.linked ? { ok: true, v: 'Linked', s: `@${st.telegram.bot || 'bot'} · approvals when glasses are off`, btn: 'Relink' }
         : { warn: true, v: 'Not linked', s: 'Approvals when your glasses are off', btn: 'Link' })
+      const acc = st.telegram.account
+      if (!tgStep) tile('t-account', !acc.configured ? { warn: true, v: 'Not configured', s: 'Set TG_API_ID and TG_API_HASH', btn: null }
+        : acc.connected ? { ok: true, v: 'Connected', s: `${acc.me || ''} · Kept sends as you, after you approve`, btn: 'Log in again' }
+        : { warn: true, v: 'Not connected', s: 'Lets Kept send your follow-ups', btn: 'Log in' })
       tile('t-speech', st.speech.deepgram ? { ok: true, v: 'Deepgram', s: 'Live · audio never stored' } : { warn: true, v: 'Off', s: 'Set DEEPGRAM_API_KEY' })
       tile('t-ai', st.ai.configured ? { ok: true, v: 'Ready', s: st.ai.model } : { warn: true, v: 'Off', s: 'Set an LLM key' })
       const desk = $('desk')
@@ -166,6 +181,35 @@
       say(result === 'ok' ? 'ok' : 'err', result === 'ok' ? 'Paired. Your glasses continue on their own.' : result === 'locked' ? 'Too many attempts. Wait a minute.' : 'That code is wrong or expired. Tap the glasses for a new one.')
       $('go').disabled = false
       if (result === 'ok') { pairing = false; $('code').value = ''; refresh() }
+    })
+    // Telegram account login: phone → code from the Telegram app → 2FA password (if set).
+    let tgStep = null
+    const STEPS = {
+      phone: { label: 'Phone, with country code (e.g. +91…)', type: 'tel', url: '/api/tg/login', key: 'phone' },
+      code: { label: 'Code sent to your Telegram app', type: 'text', url: '/api/tg/code', key: 'code' },
+      password: { label: 'Two-step verification password', type: 'password', url: '/api/tg/password', key: 'password' },
+    }
+    function tgShow(step) {
+      tgStep = step
+      $('tgForm').hidden = !step; $('tgStart').hidden = Boolean(step)
+      $('tgErr').textContent = ''
+      if (!step) return refresh()
+      const s = STEPS[step]
+      $('tgLabel').textContent = s.label; $('tgInput').type = s.type; $('tgInput').value = ''
+      $('tgInput').inputMode = step === 'code' ? 'numeric' : 'text'
+      $('tgInput').focus()
+    }
+    $('tgStart').addEventListener('click', () => tgShow('phone'))
+    $('tgForm').addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const s = STEPS[tgStep]
+      $('tgGo').disabled = true
+      const r = await fetch(s.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ [s.key]: $('tgInput').value }) })
+      const j = await r.json().catch(() => ({}))
+      $('tgGo').disabled = false
+      if (!r.ok) return void ($('tgErr').textContent = ({ PHONE_CODE_INVALID: 'Wrong code. Try again.', PHONE_CODE_EXPIRED: 'Code expired. Start again.', PASSWORD_HASH_INVALID: 'Wrong password.', PHONE_NUMBER_INVALID: 'That number is not valid. Include the country code.' })[j.error] || j.error || 'Failed')
+      tgShow(j.next === 'done' ? null : j.next)
+      if (j.next === 'done') say('ok', 'Telegram account connected.')
     })
     $('link').addEventListener('click', async () => {
       const r = await fetch('/pair/telegram', { method: 'POST' })

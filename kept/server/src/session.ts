@@ -5,7 +5,8 @@ import type { Db } from './db.ts'
 import type { Desk } from './desk.ts'
 import { lastSeconds, openLiveStt, pushUtterance, transcribeOnce, type LiveStt, type Role, type Utterance } from './ears.ts'
 import { detect } from './detector.ts'
-import { AUTO_CONFIDENCE, cardFor, keyOf } from './cards.ts'
+import { AUTO_CONFIDENCE, cardFor, keyOf, routeTelegram } from './cards.ts'
+import type { TgUser } from './tg-user.ts'
 import { llmConfigured } from './llm.ts'
 
 export type Session = {
@@ -19,7 +20,7 @@ const STT_RETRY_MS = 30_000
 const ROLES: Role[] = ['unknown', 'self', 'other']
 
 // One connected pair of glasses (PRD §5.8, §6.2). Holds the RAM-only transcript and the STT stream.
-export function runSession(ws: WebSocket, device: { id: string; mode: string }, db: Db, desk: Desk): Session {
+export function runSession(ws: WebSocket, device: { id: string; mode: string }, db: Db, desk: Desk, tg?: TgUser): Session {
   let mode = (['ears', 'mark', 'paused'].includes(device.mode) ? device.mode : 'ears') as Mode
   const transcript: Utterance[] = []
   const key = process.env.DEEPGRAM_API_KEY
@@ -59,8 +60,8 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
         handled.add(keyOf(i))
         recent.push(i.action)
         if (recent.length > 10) recent.shift()
-        const { card, approval } = cardFor(i)
-        desk.add(card, approval)
+        const built = tg?.connected() ? await routeTelegram(cardFor(i), i, tg.resolve) : cardFor(i)
+        desk.add(built.card, built.approval)
       }
       if (force && !fresh.length) show({ type: 'notice', text: 'Nothing to keep in the last 30 s' })
     } catch (err) {
