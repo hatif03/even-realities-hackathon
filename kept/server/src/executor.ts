@@ -18,6 +18,10 @@ export function useTelegram(tg: { send(peerId: string, text: string): Promise<st
   adapters['telegram.send'] = async (p) => ({ ok: true, ref: await tg.send(String(p.peerId), String(p.text)) })
 }
 
+export function useCalendar(insert: (p: { summary: string; start: string; end: string; timeZone: string; attendees: string[] }) => Promise<string>) {
+  adapters['calendar.insert'] = async (p) => ({ ok: true, ref: await insert(p) })
+}
+
 export async function execute(kind: string, payload: unknown): Promise<Result> {
   const adapter = adapters[kind]
   if (!adapter) return { ok: false, error: `no adapter for ${kind}` }

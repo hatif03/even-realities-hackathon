@@ -8,6 +8,8 @@ import { detect } from './detector.ts'
 import { AUTO_CONFIDENCE, cardFor, keyOf, routeTelegram } from './cards.ts'
 import type { TgUser } from './tg-user.ts'
 import { llmConfigured } from './llm.ts'
+import { scheduleCardFor } from './scheduler.ts'
+import { googleEmail } from './google.ts'
 
 export type Session = {
   deviceId: string
@@ -27,6 +29,7 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
   let stt: LiveStt | null = null
   let sttDownUntil = 0
   let frameRole: Role = 'unknown'
+  let tz = process.env.KEPT_TZ || 'UTC' // replaced by the glasses' zone on hello
   let view: View = desk.view()
   const send = (m: ServerMsg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m))
   // Desk views are per user; the ambient mode is this device's.
@@ -53,14 +56,15 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
     try {
       const lines = lastSeconds(transcript, force ? 30 : 20).slice(-6)
       if (!lines.length) return void (force && show({ type: 'notice', text: 'Nothing to keep in the last 30 s' }))
-      const { items, ms } = await detect(lines, { now: new Date(), handled: recent, force })
+      const { items, ms } = await detect(lines, { now: new Date(), tz, handled: recent, force })
       const fresh = items.filter((i) => !handled.has(keyOf(i)) && i.confidence >= (force ? 0.4 : AUTO_CONFIDENCE))
       console.log(`[detect] ${ms} ms · ${items.length} found · ${fresh.length} carded${force ? ' (mark)' : ''}`)
       for (const i of force ? fresh.slice(0, 1) : fresh) {
         handled.add(keyOf(i))
         recent.push(i.action)
         if (recent.length > 10) recent.shift()
-        const built = tg?.connected() ? await routeTelegram(cardFor(i), i, tg.resolve) : cardFor(i)
+        const scheduled = i.kind === 'schedule_request' && googleEmail(db) ? await scheduleCardFor(db, i, tz).catch((err) => (console.warn('[schedule] failed:', err.message), null)) : null
+        const built = scheduled ?? (tg?.connected() ? await routeTelegram(cardFor(i), i, tg.resolve) : cardFor(i))
         desk.add(built.card, built.approval)
       }
       if (force && !fresh.length) show({ type: 'notice', text: 'Nothing to keep in the last 30 s' })
@@ -129,6 +133,12 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
       case 'hello':
         if (msg.mode !== mode) setMode(msg.mode)
         desk.setTimeZone(msg.tz)
+        try {
+          new Intl.DateTimeFormat('en', { timeZone: msg.tz })
+          tz = msg.tz
+        } catch {
+          /* unknown zone: keep the default */
+        }
         show(desk.view())
         break
       case 'mode':

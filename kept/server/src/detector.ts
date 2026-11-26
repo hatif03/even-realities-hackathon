@@ -14,6 +14,8 @@ export type Detected = {
   channel: 'telegram' | 'email' | 'calendar' | 'none'
   action: string // lens line, imperative, ≤ 8 words: "Send Sam the one-pager"
   draft: string // the wearer's message, ≤ 2 sentences; '' for schedule/their_promise
+  when: string // schedule_request: proposed start, local 'YYYY-MM-DDTHH:MM'; else ''
+  minutes: number // schedule_request: proposed length (default 30); else 0
   confidence: number
 }
 
@@ -29,7 +31,7 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['kind', 'quote', 'speaker', 'who', 'what', 'due', 'channel', 'action', 'draft', 'confidence'],
+        required: ['kind', 'quote', 'speaker', 'who', 'what', 'due', 'channel', 'action', 'draft', 'when', 'minutes', 'confidence'],
         properties: {
           kind: { type: 'string', enum: KINDS },
           quote: str,
@@ -40,6 +42,8 @@ const SCHEMA = {
           channel: { type: 'string', enum: ['telegram', 'email', 'calendar', 'none'] },
           action: str,
           draft: str,
+          when: str,
+          minutes: { type: 'number' },
           confidence: { type: 'number' },
         },
       },
@@ -64,14 +68,16 @@ Fields:
 - action: what the wearer will do, imperative, at most 8 words, with the person's name ("Send Sam the one-pager"). For their_promise, what they owe ("Sam owes you the data room").
 - draft: for self_promise, request_to_me and intro_offer, the message the wearer would send, in a warm, brief, professional first-person voice, at most 2 sentences, no emoji. Never use placeholders or brackets: if a name is unknown, write the message without it. Else "".
 - channel: "telegram" or "email" only if mentioned or strongly implied; "calendar" for schedule_request; else "none".
+- when: for schedule_request only, the proposed start as local time 'YYYY-MM-DDTHH:MM', resolved against Now ("Thursday at noon" → the coming Thursday, 12:00; "tomorrow at 3" → 15:00 unless clearly morning). '' if no clear time or for other kinds.
+- minutes: for schedule_request, the proposed length in minutes if said, else 30. 0 for other kinds.
 - confidence: 0–1, how sure you are this is a real commitment the wearer wants to act on.
 
 Return {"items": []} when there is nothing.`
 
-export async function detect(lines: { text: string; role: string }[], ctx: { now: Date; handled: string[]; force?: boolean }): Promise<{ items: Detected[]; ms: number }> {
+export async function detect(lines: { text: string; role: string }[], ctx: { now: Date; tz?: string; handled: string[]; force?: boolean }): Promise<{ items: Detected[]; ms: number }> {
   const transcript = lines.map((l) => `[${l.role === 'self' ? 'wearer' : l.role === 'other' ? 'other' : 'unknown'}] ${l.text}`).join('\n')
   const user = [
-    `Now: ${ctx.now.toString().slice(0, 21)}`,
+    `Now: ${new Intl.DateTimeFormat('en-GB', { timeZone: ctx.tz, weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ctx.now)} (${ctx.tz ?? 'server time'})`,
     ctx.handled.length ? `Handled already:\n${ctx.handled.map((h) => `- ${h}`).join('\n')}` : 'Handled already: none',
     ctx.force ? 'The wearer pressed "Mark that": there is probably one commitment here. Return the single best one with an honest confidence.' : '',
     `Transcript (oldest first):\n${transcript}`,

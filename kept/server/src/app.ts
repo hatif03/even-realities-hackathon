@@ -11,7 +11,8 @@ import { authUrl, finishAuth, googleConfigured, googleEmail } from './google.ts'
 import { getSetting } from './secrets.ts'
 import { startBot } from './telegram-bot.ts'
 import { createTgUser, tgUserConfigured } from './tg-user.ts'
-import { useTelegram } from './executor.ts'
+import { useCalendar, useTelegram } from './executor.ts'
+import { insertEvent } from './scheduler.ts'
 
 const PAIR_PAGE = readFileSync(new URL('../web/pair.html', import.meta.url), 'utf8').replace('{{LOGO}}', dotSvg('KEPT', 5))
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization' }
@@ -32,6 +33,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
   // The wearer's own Telegram account: Kept sends as them, only through approved payloads.
   const tg = createTgUser(db)
   useTelegram(tg)
+  useCalendar((p) => insertEvent(db, p))
   if (opts.bot !== false)
     void tg.connect().then((ok) => ok && console.log(`[telegram] account connected (${tg.me()})`)).catch((err) => console.warn('[telegram] reconnect failed:', err.message))
   // Glasses off (no lens connected) → anything that would send asks in Telegram instead.

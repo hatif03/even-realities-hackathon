@@ -9,6 +9,7 @@ import { createDesk } from './desk.ts'
 import { randomBytes } from 'node:crypto'
 import { getSecret, putSecret, unseal } from './secrets.ts'
 import { cardFor, keyOf, routeTelegram } from './cards.ts'
+import { localHHMM, plan, sayTime, scheduleCard, zonedToUtc } from './scheduler.ts'
 import type { Detected } from './detector.ts'
 import { openDb } from './db.ts'
 import { createApp } from './app.ts'
@@ -157,6 +158,36 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   assert.ok(!unknown.card.actions.some((a) => a.id === 'send'))
   const email = { ...base, kind: 'self_promise' as const, channel: 'email' as const }
   assert.equal((await routeTelegram(cardFor(email), email, async () => sam)).approval?.kind, 'dev.log', 'email promises are not rerouted')
+}
+
+// Scheduler: zoned time (incl. DST), planning around a clash, spoken lines, invite vs hold.
+{
+  const tz = 'Asia/Dubai'
+  const at = (hhmm: string) => zonedToUtc(`2026-11-26T${hhmm}`, tz)
+  assert.equal(new Date(at('12:00')).toISOString(), '2026-11-26T08:00:00.000Z', 'Dubai is UTC+4')
+  assert.equal(localHHMM(at('15:40'), tz), '15:40')
+  assert.equal(new Date(zonedToUtc('2026-03-29T12:00', 'Europe/London')).toISOString(), '2026-03-29T11:00:00.000Z', 'BST after the spring change')
+  assert.equal(new Date(zonedToUtc('2026-03-28T12:00', 'Europe/London')).toISOString(), '2026-03-28T12:00:00.000Z', 'GMT before it')
+  assert.deepEqual([sayTime('12:00'), sayTime('15:40'), sayTime('09:00')], ['noon', '3:40', '9'])
+
+  const review = { start: at('11:30'), end: at('13:00'), title: 'Design review' }
+  const standup = { start: at('13:00'), end: at('13:20'), title: 'Standup' }
+  const asked = { start: at('12:00'), end: at('12:30') }
+  const p = plan(asked, [review, standup], at('18:00'))
+  assert.equal(p.free, false)
+  assert.equal(p.conflict?.title, 'Design review')
+  assert.equal(localHHMM(p.offer!.start, tz), '13:20', 'skips back-to-back blocks')
+  assert.equal(plan({ start: at('16:00'), end: at('16:30') }, [review], at('18:00')).free, true)
+  assert.equal(plan({ start: at('17:40'), end: at('18:10') }, [{ start: at('17:30'), end: at('18:00') }], at('18:00')).offer, undefined, 'no slot left that day')
+
+  const c = scheduleCard(p, [review, standup], { tz, who: 'Sam Okafor', email: 'sam@acme.com', dayStart: at('09:00'), dayEnd: at('18:00'), title: 'Meeting with Sam Okafor' })
+  assert.equal(c.action, 'Taken: Design review 11:30-13:00')
+  assert.equal(c.say, "Noon's taken. 1:20?")
+  assert.deepEqual(c.strip.busy, [['11:30', '13:00'], ['13:00', '13:20']])
+  assert.equal(c.actions[0].label, 'Invite 13:20')
+  assert.deepEqual([c.approval && c.approval.kind, c.approval && c.approval.payload.attendees], ['calendar.insert', ['sam@acme.com']])
+  const hold = scheduleCard(p, [review], { tz, who: '', email: null, dayStart: at('09:00'), dayEnd: at('18:00'), title: 'Meeting' })
+  assert.deepEqual([hold.actions[0].label, hold.approval && hold.approval.payload.attendees], ['Hold 13:20', []])
 }
 
 // Speech → Quiet lens; 20 s (here 30 ms) of silence → back to the Glance.
