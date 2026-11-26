@@ -157,9 +157,10 @@ export function cardPage(v: CardView, mode: Mode, listening: string | null): Pag
     layout: `card:${v.id}:${v.version}`,
     parts: [
       text(1, 'head', 0, RAIL, 4, listening ?? fitOne(flag + v.head + pos), flag ? TONE.loud : TONE.quiet),
-      text(2, 'action', RAIL, 62, 3, fit(v.action, 2), TONE.loud),
-      text(3, 'detail', 98, 62, 2, fit(detail, 2), v.say ? TONE.loud : TONE.body),
-      actions(160, v.actions.map((a) => a.label)),
+      // The action is one short line; the detail gets three (channel → person, then the draft over two).
+      text(2, 'action', RAIL, RAIL, 3, fitOne(v.action), TONE.loud),
+      text(3, 'detail', 72, 90, 2, fit(detail, 3), v.say ? TONE.loud : TONE.body), // 3 × 27 px + padding
+      actions(162, v.actions.map((a) => a.label)),
     ],
     menu: menu(mode),
   }

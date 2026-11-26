@@ -46,7 +46,7 @@ for (const page of pages) {
     assert.ok(p.name.length <= 16 && p.x + p.w <= 576 && p.y + p.h <= 288, `${page.layout}/${p.name} geometry`)
     if (p.kind === 'text') {
       assert.ok(p.content.length <= 1000, `${p.name} too long`)
-      assert.ok(lines(p.content) * LINE <= p.h - 2 * PAD + 1 || p.name === 'capture', `${page.layout}/${p.name} overflows: ${JSON.stringify(p.content)}`)
+      assert.ok(lines(p.content) * LINE <= p.h - 2 * PAD || p.name === 'capture', `${page.layout}/${p.name} overflows: ${JSON.stringify(p.content)}`)
     }
     if (p.kind === 'list') assert.ok(p.items.length <= 20 && p.items.every((i) => new TextEncoder().encode(i).length <= 63), `${p.name} items ≤ 63 bytes`)
     if (p.kind === 'image') {

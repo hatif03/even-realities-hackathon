@@ -4,15 +4,18 @@ Promises, kept before the conversation ends. Kept listens through Even G2 glasse
 
 Heads Up hackathon (Even Realities × TVM Ventures × Daos Hub): **AI Assistants & Work** + **Messaging & News**. Spec: [../docs/hackathon/plans/kept-prd.md](../docs/hackathon/plans/kept-prd.md).
 
-## Status (25 Nov 2026)
+## Status (26 Nov 2026)
 
-| Works now | Next |
+| Works now (verified live) | Next |
 | --- | --- |
-| Pairing, device tokens, auto-reconnect, survives WebView reloads | Google sign-in on `/pair` (needs the OAuth client) |
-| Live speech via Deepgram; Mark that (both modes); push-to-talk capture | Telegram + Gmail + Calendar senders (replace `dev.log`) |
-| Detector on IFM: promises, requests, schedule requests, intro offers → cards with drafts (~1–3 s) | Ask, Scheduler with free/busy, Kept Drive |
-| Desk + approvals: Send → 5 s undo → exactly-once send → "SENT"; Later/Drop; restart-safe | Errand runner on a CreateOS sandbox |
-| Nothing-inspired lens UI: Glance (dot clock), Quiet, Card, Undo, dot-matrix Pair/SENT; phone companion | |
+| Pairing, 30-day dashboard sign-in, live dashboard at `/` | Gmail sending (`gmail.send`) |
+| Speech via Deepgram; Mark that; push-to-talk | Clerk: meeting notes + promise ledger in Kept Drive |
+| Detector (IFM): promises, requests, schedule requests, intros → cards with drafts | Errand runner on a CreateOS sandbox |
+| Approvals: lens or @KeptBot popup → 5 s undo → exactly-once send | Hardware pass on real G2 + R1 |
+| **Telegram**: sends as you after approval; names resolve to one chat or no Send | |
+| **Scheduler**: real free/busy, clash + next slot, strip, "Say:" line, Invite/Hold | |
+| **Ask**: your Telegram + Gmail + Calendar → ≤22-word answer with its source | |
+| **Edit by voice**: rewrites a draft; stale approvals refused | |
 
 Design system: [../docs/hackathon/design/kept-ui.md](../docs/hackathon/design/kept-ui.md).
 
