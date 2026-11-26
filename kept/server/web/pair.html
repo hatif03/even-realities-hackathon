@@ -136,6 +136,7 @@
       live.classList.toggle('on', Boolean(signedIn && st.glasses.connected))
       live.querySelector('span').textContent = signedIn && st.glasses.connected ? 'LIVE' : 'OFFLINE'
       if (!signedIn) return
+      if ($('msg').className === 'err' && !pairing) say('', '') // stale code errors do not outlive sign-in
       const waiting = st.desk.filter((r) => r.status === 'pending').length
       $('headline').textContent = waiting ? `${waiting} waiting.` : 'All kept.'
       $('when').textContent = `Kept · ${new Date().toLocaleString(undefined, { weekday: 'long', hour: '2-digit', minute: '2-digit' })}`
@@ -173,14 +174,19 @@
       render(await r.json())
     }
 
+    let submitting = false
     $('pairForm').addEventListener('submit', async (e) => {
       e.preventDefault()
+      if (submitting) return // a second press would spend the same code twice
+      submitting = true
       $('go').disabled = true
       const res = await fetch('/pair/confirm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: $('code').value }) })
       const { result } = await res.json().catch(() => ({}))
       say(result === 'ok' ? 'ok' : 'err', result === 'ok' ? 'Paired. Your glasses continue on their own.' : result === 'locked' ? 'Too many attempts. Wait a minute.' : 'That code is wrong or expired. Tap the glasses for a new one.')
       $('go').disabled = false
-      if (result === 'ok') { pairing = false; $('code').value = ''; refresh() }
+      submitting = false
+      if (result === 'ok') { pairing = false; $('code').value = '' }
+      refresh() // signed in already? the dashboard wins over any code message
     })
     // Telegram account login: phone → code from the Telegram app → 2FA password (if set).
     let tgStep = null
