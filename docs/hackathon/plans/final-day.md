@@ -29,16 +29,18 @@ The repo is public (`hatif03/even-realities-hackathon`), and no keys are in its 
 
 | PM moment | Kept feature | Sources |
 | --- | --- | --- |
-| Walking into a meeting | **Brief**: who, their company, where we left it, what's open both ways, on one dense screen | Calendar, Gmail, Slack, Telegram, Notion, Crustdata |
+| Walking into a meeting | **Brief**: who, their company, where we left it, what's open both ways, on one dense screen | Calendar, Gmail, Telegram, Notion, Crustdata |
 | In the meeting | **Promise / Scheduler / Edit by voice** (built) | Telegram, Gmail, Calendar |
 | "Where's the launch at?" | **Status**: a Notion project database, rolled up by status, with blockers and owners | Notion |
-| Back from a meeting block | **Catch-up**: a Slack channel or Telegram group in 3 lines, plus "2 waiting on you" | Slack, Telegram |
+| Back from a meeting block | **Catch-up**: a Telegram group or recent Notion changes in 3 lines, plus "2 waiting on you" | Telegram, Notion |
 | "Draft the PRD outline" / "Research Acme" | **Background job**: it runs while you keep talking; the result is a Google Doc in Kept Drive, and a card arrives when it's done | AI, Drive, Crustdata |
-| Any question | **Ask** (built), extended to Slack and Notion | All |
+| Any question | **Ask** (built), extended to Notion | All |
 
 ## What we build, in order
 
-### 1. Background job engine (reliability first)
+### 1. Background job engine: Grok-Bot-style long tasks on G2 (reliability first)
+
+Design and research: [long-running-agents.md](../research/long-running-agents.md).
 
 - **Storage:** a `jobs` table in SQLite with `queued`, `running`, `done` and `failed` states.
 - **Claiming:** a worker claims a job with a lease; two run at once.
@@ -54,12 +56,8 @@ The repo is public (`hatif03/even-realities-hackathon`), and no keys are in its 
 - **Reads** go through bounded exports (at most 8 KB of text per document), using Garden's bounded-read idea.
 - **Gmail send adapter**, so email promises send for real.
 
-### 3. Connectors: Slack, Notion, Crustdata
+### 3. Connectors: Notion, Crustdata (Slack moved to [future.md](future.md))
 
-- **Slack**, through the official Web API with a user token:
-  - Read: channel history, threads and search.
-  - Write: `chat.postMessage`, only through an approval.
-  - The command shapes follow the agent-slack reference (MIT).
 - **Notion**, through the official API with an integration token:
   - Read: search, page text, and database queries.
   - Write: create a page or append to one, only through an approval.
@@ -96,15 +94,15 @@ The design rules stay the same: one firmware font, brightness tiers, at most 8 t
 | When | What | Done means |
 | --- | --- | --- |
 | Sun 02:00–08:00 | Job engine · Kept Drive · Gmail send · Integrations panel | A research job survives a server restart and lands as a Doc in `/Kept/research` |
-| 08:00–14:00 | Slack · Notion · Crustdata · Brief screen · Catch-up | A brief before a calendar event shows company and open items; Slack catch-up works |
-| 14:00–19:00 | Status screen · Ask over Slack/Notion · `npm run e2e` · fixes | The e2e run passes every scenario twice in a row |
+| 08:00–14:00 | Notion · Crustdata · Brief screen · Catch-up · Status | A brief before a calendar event shows company and open items; a Notion status rollup on the lens |
+| 14:00–19:00 | Ask over Notion · routines · `npm run e2e` · fixes | The e2e run passes every scenario twice in a row |
 | **19:00 freeze** | README, screenshots, description, the 5 API feature requests | No new features after this |
 | 19:00–22:00 | Record the ≤3:00 video (I drive the simulator; you narrate) | Video exported |
 | **22:00–23:00** | Push, then submit on DoraHacks (both tracks) | Submitted with a 2.5 h buffer |
 | 30 Nov–3 Dec | Host on CreateOS (HTTPS, for real G2), test on hardware, errand runner, Demo Day pitch | Live demo on G2 + R1 |
 
 **Cut lines:**
-- If Slack or Notion tokens haven't arrived by 12:00, that connector moves to the pitch.
+- If no Notion pages are shared by 12:00, Status moves to the pitch.
 - The errand runner and the CreateOS hosting move to after submission. Submission accepts a simulator video.
 
 ## Needed from you
