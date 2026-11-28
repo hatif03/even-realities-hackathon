@@ -4,7 +4,7 @@
 import type { Db } from './db.ts'
 import type { NewApproval, NewCard } from './desk.ts'
 import { gfetch } from './google.ts'
-import { chatJson, parseJson } from './llm.ts'
+import { chatJson, parseJson, plausibleMessage } from './llm.ts'
 
 const REPLY_SCHEMA = { type: 'object', additionalProperties: false, required: ['gist', 'draft'], properties: { gist: { type: 'string' }, draft: { type: 'string' } } }
 const EDIT = { id: 'edit', label: 'Edit by voice' }
@@ -25,7 +25,7 @@ export async function draftReply(thread: { who: string; text: string; out: boole
     timeoutMs: 20_000,
   })
   const out = parseJson<{ gist: string; draft: string }>(r.content)
-  return { gist: out.gist.trim(), draft: /[[\]{}]/.test(out.draft) ? '' : out.draft.trim() } // a template is not a draft
+  return { gist: out.gist.trim(), draft: plausibleMessage(out.draft) ? out.draft.trim() : '' } // not a message → no Send
 }
 
 // Pure: the card for a Telegram message (tested in selfcheck).

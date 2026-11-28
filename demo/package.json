@@ -1,0 +1,13 @@
+{
+  "name": "kept-demo-video",
+  "private": true,
+  "type": "module",
+  "description": "Records the Kept demo from the live simulator and renders the video.",
+  "scripts": {
+    "record": "node --env-file=../kept/.env record.ts",
+    "render": "node render.ts"
+  },
+  "dependencies": {
+    "playwright-core": "^1.57.0"
+  }
+}

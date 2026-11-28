@@ -16,6 +16,8 @@ import type { Detected } from './detector.ts'
 import { openDb } from './db.ts'
 import { createRoutines, due } from './routines.ts'
 import { factLine } from './crustdata.ts'
+import { briefColumns } from './panels.ts'
+import { plausibleMessage } from './llm.ts'
 import { isAutomated, mailCard, telegramCard } from './inbox.ts'
 import { createApp } from './app.ts'
 import { confirmPairing, deviceForToken, pairingStatus, startPairing } from './pairing.ts'
@@ -426,6 +428,21 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   assert.ok(isAutomated(hdr({ 'List-Unsubscribe': '<mailto:u@x.com>' })) && isAutomated(hdr({ From: 'LinkedIn <notifications-noreply@linkedin.com>' })) && isAutomated(hdr({ 'Auto-Submitted': 'auto-generated' })))
   assert.ok(!isAutomated(hdr({ From: 'Dana Ruiz <dana@acme.example>' })), 'a person is not automated')
   assert.equal(mailCard({ ...mail, subject: 'Re: DPA template' }, { gist: '', draft: 'ok' }, 1, 1).approval?.payload && (mailCard({ ...mail, subject: 'Re: DPA template' }, { gist: '', draft: 'ok' }, 1, 1).approval!.payload as { subject: string }).subject, 'Re: DPA template', 'no "Re: Re:"')
+}
+
+// Brief columns: the model's phrases are laid out here; unknown fields simply drop out.
+{
+  const cols = briefColumns({ who: 'Sam Okafor (Acme)', company: 'Raising $4M seed', status: '', youOwe: 'Pilot plan', theyOwe: '', last: 'Data room open', doc: 'Acme pilot notes' })
+  assert.deepEqual(cols, { left: ['Sam Okafor (Acme)', 'Raising $4M seed'], right: ['You owe: Pilot plan', 'Last: Data room open', 'Notes: Acme pilot notes'] })
+}
+
+// The draft gate: plain short prose passes; leaked reasoning, markdown, lists and templates never do.
+{
+  assert.ok(plausibleMessage("I'll send the pilot plan by 9 am. Thanks for your patience!"))
+  assert.ok(!plausibleMessage('1.  **Deconstruct the Request:**\n    *   Original message'), 'leaked reasoning')
+  assert.ok(!plausibleMessage('Hi [Name], here is the deck'), 'template')
+  assert.ok(!plausibleMessage(''), 'empty')
+  assert.ok(!plausibleMessage('x'.repeat(600)), 'wall of text')
 }
 
 console.log('server selfcheck: ok')

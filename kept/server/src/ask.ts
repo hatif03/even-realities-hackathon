@@ -3,7 +3,7 @@
 // one model call answers from what was found. Every retrieved line is untrusted data.
 import type { Db } from './db.ts'
 import { gfetch } from './google.ts'
-import { chat, chatJson, parseJson } from './llm.ts'
+import { chatJson, parseJson, plausibleMessage } from './llm.ts'
 import { notionConfigured, notionGather } from './notion.ts'
 
 export type Snippet = { app: 'Telegram' | 'Gmail' | 'Calendar' | 'Notion'; who: string; when: number; text: string }
@@ -102,15 +102,18 @@ export async function ask(
   return { answer: out.answer.trim(), source: src ? sourceLine(src, ctx.tz) : '', snippets: snippets.length, intent: 'question' }
 }
 
-// Edit by voice: rewrite a draft per a short instruction ("shorter", "warmer", "mention Friday").
+// Edit by voice: rewrite a draft per a short instruction ("shorter", "warmer", "mention Friday"). Returns ''
+// when the model's reply is not a plausible message, and the draft then stays as it was.
 export async function rewriteDraft(draft: string, instruction: string): Promise<string> {
-  const res = await chat({
+  const res = await chatJson({
     messages: [
-      { role: 'system', content: 'Rewrite the message following the instruction. Keep the sender\'s first-person voice, at most 2 sentences, no placeholders, no emoji. Return only the new message text.' },
+      { role: 'system', content: "Rewrite the message following the instruction. text: the new message in the sender's first-person voice, at most 2 sentences, plain prose, no placeholders, no emoji." },
       { role: 'user', content: `Message: ${draft}\nInstruction: ${instruction}` },
     ],
-    maxTokens: 1200,
-    timeoutMs: 15_000,
+    schema: { name: 'rewrite', schema: { type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string' } } } },
+    maxTokens: 1500,
+    timeoutMs: 20_000,
   })
-  return res.content.replace(/^["']|["']$/g, '').trim()
+  const text = String(parseJson<{ text: string }>(res.content).text ?? '').replace(/^["']|["']$/g, '').trim()
+  return plausibleMessage(text) ? text : ''
 }

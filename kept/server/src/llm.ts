@@ -10,6 +10,7 @@ export type ChatRequest = {
   tools?: object[]
   maxTokens?: number
   timeoutMs?: number
+  quick?: boolean // IFM K2: answer without the visible reasoning pass (faster; for simple extraction only)
 }
 export type ChatResult = { content: string; toolCalls: { id: string; name: string; args: string }[]; usage?: { prompt_tokens: number; completion_tokens: number }; ms: number }
 
@@ -31,9 +32,9 @@ export async function chat(req: ChatRequest, attempts = 3): Promise<ChatResult> 
     max_tokens: req.maxTokens ?? 1024,
     ...(req.schema ? { response_format: { type: 'json_schema', json_schema: { name: req.schema.name, strict: true, schema: req.schema.schema } } } : {}),
     ...(req.tools ? { tools: req.tools, tool_choice: 'auto' } : {}),
-    // K2 otherwise writes its reasoning into the answer itself, spending the token budget before the JSON.
-    // With this flag the reasoning moves to its own field and `content` is just the answer (~2x faster).
-    ...(model.startsWith('IFM/') ? { chat_template_kwargs: { thinking: false } } : {}),
+    // K2 reasons before it answers, inside the answer. `quick` turns that pass off: faster, and fine for
+    // laying out facts that are already in the context, but worse at judgement (detection, rewriting).
+    ...(req.quick && model.startsWith('IFM/') ? { chat_template_kwargs: { thinking: false } } : {}),
   }
   const started = Date.now()
   for (let i = 1; ; i++) {
@@ -65,19 +66,30 @@ export async function chat(req: ChatRequest, attempts = 3): Promise<ChatResult> 
   }
 }
 
-// Structured call that always comes back readable: K2 reasons before it answers, so a reply can run out of
-// room before the JSON. One retry with twice the room; the second reply is returned as is (callers parse it).
+// Structured call that comes back readable: K2 sometimes "thinks out loud" into the answer until the token
+// budget is gone. More room doesn't fix that, a fresh sample does: up to two more tries at the same budget,
+// the last one told to answer with the JSON at once. The final reply is returned as is (callers parse it).
 export async function chatJson(req: ChatRequest): Promise<ChatResult> {
-  const first = await chat(req)
-  try {
-    parseJson(first.content)
-    return first
-  } catch {
-    console.warn(`[llm] ${req.schema?.name ?? 'reply'} unreadable (${first.content.length} chars), retrying with more room`)
+  let ms = 0
+  for (let attempt = 1; ; attempt++) {
+    const last = attempt === 3
+    const nudge = { role: 'system' as const, content: 'Reply with the JSON object only, immediately. Do not explain or think aloud.' }
+    const r = await chat(last ? { ...req, messages: [...req.messages, nudge] } : req)
+    ms += r.ms
+    try {
+      parseJson(r.content)
+      return { ...r, ms }
+    } catch {
+      if (last) return { ...r, ms }
+      console.warn(`[llm] ${req.schema?.name ?? 'reply'} unreadable (${r.content.length} chars), trying again`)
+    }
   }
-  const second = await chat({ ...req, maxTokens: (req.maxTokens ?? 1024) * 2 })
-  return { ...second, ms: first.ms + second.ms }
 }
+
+// The gate between a model and a sendable draft: a message to a person is short plain prose. Reasoning
+// that leaked into the answer (markdown, numbered steps, a wall of text) or a template never qualifies.
+export const plausibleMessage = (t: string) =>
+  t.trim().length > 0 && t.length <= 500 && !/\*\*|```|^\s*(\d+\.|[-*•])\s|[[\]{}]/m.test(t) && t.split('\n').length <= 4
 
 // Structured output, read tolerantly: K2 occasionally wraps the JSON in reasoning text.
 export function parseJson<T>(content: string): T {
