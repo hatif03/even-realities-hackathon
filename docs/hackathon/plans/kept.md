@@ -437,7 +437,7 @@ They need **a real browser and several steps**. We build that ourselves. **No th
 
 **What your OS sandboxes are for:** one long-lived **runner VM** (2 vCPU / 4 GB is enough for one Chromium; a reachable HTTPS port or a tunnel). Optionally, **Kept's server** for a stable demo URL. No per-task sandbox orchestration this week: a fresh browser context per errand is the isolation.
 
-**What we take from [OpenBot](../../../OpenBot-main/README.md)'s MIT repo:** only ideas and wording, adapted and credited. None of its code runs, and none of its images, server or services are used.
+**What we take from [OpenBot](../../../archive/reference-projects/OpenBot-main/README.md)'s MIT repo:** only ideas and wording, adapted and credited. None of its code runs, and none of its images, server or services are used.
 
 - The action kinds that always ask (send · share · post · delete) and the ones handed to the person (pay · credentials).
 - The approval answers (once · for this errand · deny · *I did it myself*).
@@ -491,10 +491,10 @@ Garden's mechanisms, ported from its Dart/Swift code to about 300 lines of TypeS
 | --- | --- | --- |
 | `ls(path)` | `files.list` in `/Kept` (or any folder you name, since the scope is full Drive), cached by revision | Drive namespace + cache |
 | `search(q)` | Drive full-text search, so "find the term sheet Priya sent" also finds it outside `/Kept` | — |
-| `read(path, range)` | Docs/Sheets exported to text; **bounded** to 8 KB per call; PDFs read by page range, never the whole file into the model | [bounded range reads](../../../garden-main/backend/lib/src/files/bounded_range_reads.dart) (16 ranges × 64 KiB, 4 workers) |
-| `write(path, body)` / `append` | Goes to `.outbox/` first. Private writes publish on the Clerk's commit; anything another person will see becomes an Approval | [write journal](../../../garden-main/frontend/macos/RemoteDrive/Engine/RemoteWriteJournal.swift) + publisher |
-| Conflict | If the file's `modifiedTime`/revision moved since the agent read it (the user edited it), publish `Sam Okafor (conflict 2)` next to it and never overwrite | [`conflictName`](../../../garden-main/backend/lib/src/files/drive_access.dart) |
-| `watch()` | Drive `changes.list` with a saved page token (plus `changes.watch` webhook later) wakes agents when the user edits a file | [drive journal](../../../garden-main/backend/lib/src/files/drive_journal.dart): revisions + replay before live |
+| `read(path, range)` | Docs/Sheets exported to text; **bounded** to 8 KB per call; PDFs read by page range, never the whole file into the model | [bounded range reads](../../../archive/reference-projects/garden-main/backend/lib/src/files/bounded_range_reads.dart) (16 ranges × 64 KiB, 4 workers) |
+| `write(path, body)` / `append` | Goes to `.outbox/` first. Private writes publish on the Clerk's commit; anything another person will see becomes an Approval | [write journal](../../../archive/reference-projects/garden-main/frontend/macos/RemoteDrive/Engine/RemoteWriteJournal.swift) + publisher |
+| Conflict | If the file's `modifiedTime`/revision moved since the agent read it (the user edited it), publish `Sam Okafor (conflict 2)` next to it and never overwrite | [`conflictName`](../../../archive/reference-projects/garden-main/backend/lib/src/files/drive_access.dart) |
+| `watch()` | Drive `changes.list` with a saved page token (plus `changes.watch` webhook later) wakes agents when the user edits a file | [drive journal](../../../archive/reference-projects/garden-main/backend/lib/src/files/drive_journal.dart): revisions + replay before live |
 
 The README discloses that these designs come from Garden (prior work) and that the TypeScript port is new.
 

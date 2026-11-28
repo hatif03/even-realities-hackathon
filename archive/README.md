@@ -12,4 +12,14 @@ Archived on 24 November 2026, when the team settled on Kept ([plan](../docs/hack
 | `reference-projects/aimm-main` | AI prediction-market maker (ETHGlobal 2025) | Crypto reference, not used by Kept |
 | `reference-projects/Aven-main` | Crypto arena/pool reference | Crypto reference, not used by Kept |
 
-`garden-main` stays at the repository root because Kept Drive ports its write journal, conflict copies, bounded range reads and change feed.
+Archived on 29 Nov 2026, once their purpose was served:
+
+| Path | What it gave Kept |
+| --- | --- |
+| `reference-projects/garden-main` | Kept Drive: create-only writes (its conflict rule, taken to its safest form), bounded reads, folders recreated when missing |
+| `reference-projects/OpenBot-main` | The approval model (kinds that always ask, the hand-off kinds, the answer set), routine shape, and the sentences a model is told when a step did not run |
+| `reference-projects/OpenMausBot-main` | The job runtime contract behind Kept's background jobs, the notification policy, and the crash guard |
+| `reference-projects/agent-slack-main` | Command shapes for the future Slack connector ([future.md](../docs/hackathon/plans/future.md)) |
+| `reference-projects/vibe-notion-main` | The official-API ("notionbot") approach behind Kept's Notion connector |
+
+None of their code runs in Kept.
