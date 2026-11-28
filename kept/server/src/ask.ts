@@ -6,15 +6,15 @@ import { gfetch } from './google.ts'
 import { chat, parseJson } from './llm.ts'
 
 export type Snippet = { app: 'Telegram' | 'Gmail' | 'Calendar'; who: string; when: number; text: string }
-export type Answer = { answer: string; source: string; snippets: number }
+export type Answer = { answer: string; source: string; snippets: number; job?: { title: string } }
 
 const str = { type: 'string' }
 
 const PLAN_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['telegram', 'gmail', 'calendar'],
-  properties: { telegram: str, gmail: str, calendar: { type: 'boolean' } },
+  required: ['background', 'title', 'telegram', 'gmail', 'calendar'],
+  properties: { background: { type: 'boolean' }, title: str, telegram: str, gmail: str, calendar: { type: 'boolean' } },
 }
 
 const ANSWER_SCHEMA = {
@@ -28,17 +28,17 @@ const ANSWER_SCHEMA = {
 async function planSearch(question: string) {
   const res = await chat({
     messages: [
-      { role: 'system', content: 'Turn the question into search terms over the asker\'s own data. telegram: 1-3 keywords for a Telegram message search (a person\'s first name and a topic word work best), or "" to skip. gmail: a Gmail search query (e.g. "from:priya term sheet"), or "" to skip. calendar: true if the answer could be on their calendar (meetings, times, availability).' },
+      { role: 'system', content: 'background: true only if this is a task to do rather than a question to answer now (research someone or something, prepare a brief, draft or write a document, summarize many sources); else false. title: for a task, 2-5 words naming it (e.g. Research Acme), else empty. Turn the question into search terms over the asker\'s own data. telegram: 1-3 keywords for a Telegram message search (a person\'s first name and a topic word work best), or "" to skip. gmail: a Gmail search query (e.g. "from:priya term sheet"), or "" to skip. calendar: true if the answer could be on their calendar (meetings, times, availability).' },
       { role: 'user', content: question },
     ],
     schema: { name: 'search_plan', schema: PLAN_SCHEMA },
     maxTokens: 1200,
     timeoutMs: 15_000,
   })
-  return parseJson<{ telegram: string; gmail: string; calendar: boolean }>(res.content)
+  return parseJson<{ background: boolean; title: string; telegram: string; gmail: string; calendar: boolean }>(res.content)
 }
 
-async function gmailSearch(db: Db, q: string): Promise<Snippet[]> {
+export async function gmailSearch(db: Db, q: string): Promise<Snippet[]> {
   const list = (await gfetch(db, `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=4&q=${encodeURIComponent(q)}`)) as { messages?: { id: string }[] }
   return Promise.all(
     (list.messages ?? []).map(async ({ id }) => {
@@ -49,7 +49,7 @@ async function gmailSearch(db: Db, q: string): Promise<Snippet[]> {
   )
 }
 
-async function calendarNext(db: Db): Promise<Snippet[]> {
+export async function calendarNext(db: Db): Promise<Snippet[]> {
   const q = new URLSearchParams({ timeMin: new Date().toISOString(), timeMax: new Date(Date.now() + 14 * 864e5).toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '8' })
   const ev = (await gfetch(db, `https://www.googleapis.com/calendar/v3/calendars/primary/events?${q}`)) as { items: any[] }
   return ev.items.map((e) => ({ app: 'Calendar' as const, who: (e.attendees ?? []).map((a: any) => a.displayName || a.email).slice(0, 3).join(', ') || 'you', when: Date.parse(e.start.dateTime ?? e.start.date), text: `${e.summary ?? '(no title)'}${e.location ? ` at ${e.location}` : ''}` }))
@@ -63,6 +63,7 @@ export async function ask(
   ctx: { db: Db; tz: string; google: boolean; telegram: ((q: string) => Promise<{ who: string; when: number; text: string; out: boolean }[]>) | null },
 ): Promise<Answer> {
   const plan = await planSearch(question)
+  if (plan.background) return { answer: '', source: '', snippets: 0, job: { title: plan.title || question.slice(0, 30) } }
   const safe = <T>(p: Promise<T[]>) => p.catch((err) => (console.warn('[ask] source failed:', err.message), [] as T[]))
   const [tg, gm, cal] = await Promise.all([
     plan.telegram && ctx.telegram ? safe(ctx.telegram(plan.telegram)) : Promise.resolve([]),

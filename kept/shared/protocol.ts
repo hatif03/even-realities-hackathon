@@ -7,10 +7,10 @@ export type Action = { id: string; label: string }
 export type Span = [string, string] // "HH:MM", "HH:MM"
 
 // quiet: in a conversation → one status line, faces clear. Otherwise the Glance: dot clock, next event, counts.
-export type AmbientView = { type: 'ambient'; mode: Mode; context: string; waiting: number; errands: number; quiet?: boolean; next?: { at: string; title: string } }
+export type AmbientView = { type: 'ambient'; mode: Mode; context: string; waiting: number; jobs: number; quiet?: boolean; next?: { at: string; title: string } }
 export type CardView = {
   type: 'card'
-  kind: 'promise' | 'schedule' | 'intro' | 'brief' | 'nudge' | 'reply' | 'recap' | 'errand'
+  kind: 'promise' | 'schedule' | 'intro' | 'brief' | 'nudge' | 'reply' | 'recap' | 'errand' | 'job'
   id: string
   version: number
   head: string

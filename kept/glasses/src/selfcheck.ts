@@ -19,10 +19,10 @@ const card: CardView = {
 }
 const pages: Page[] = [
   pairPage('482913', 'kept.example.com'),
-  ambientPage({ type: 'ambient', mode: 'ears', context: 'Coffee with Sam Okafor and Priya from Acme Ventures', waiting: 2, errands: 1, quiet: true }, '▂▅▃', null),
-  ambientPage({ type: 'ambient', mode: 'mark', context: 'Between', waiting: 0, errands: 0, quiet: true }, '▁▁▁', 'Listening ━━──'),
-  ambientPage({ type: 'ambient', mode: 'ears', context: 'Between', waiting: 2, errands: 1, next: { at: '10:00', title: 'Coffee with Sam Okafor and Priya from Acme Ventures' } }, '▂▅▃', null, new Date(2026, 10, 25, 9, 42)),
-  ambientPage({ type: 'ambient', mode: 'paused', context: 'Between', waiting: 0, errands: 0 }, '', 'Listening ━━──', new Date(2026, 10, 25, 23, 59)),
+  ambientPage({ type: 'ambient', mode: 'ears', context: 'Coffee with Sam Okafor and Priya from Acme Ventures', waiting: 2, jobs: 1, quiet: true }, '▂▅▃', null),
+  ambientPage({ type: 'ambient', mode: 'mark', context: 'Between', waiting: 0, jobs: 0, quiet: true }, '▁▁▁', 'Listening ━━──'),
+  ambientPage({ type: 'ambient', mode: 'ears', context: 'Between', waiting: 2, jobs: 1, next: { at: '10:00', title: 'Coffee with Sam Okafor and Priya from Acme Ventures' } }, '▂▅▃', null, new Date(2026, 10, 25, 9, 42)),
+  ambientPage({ type: 'ambient', mode: 'paused', context: 'Between', waiting: 0, jobs: 0 }, '', 'Listening ━━──', new Date(2026, 10, 25, 23, 59)),
   noticePage({ type: 'notice', text: '! Offline · retrying' }, 'paused'),
   noticePage({ type: 'notice', text: '√ Sent · 10:04', hero: 'SENT' }, 'ears'),
   cardPage(card, 'ears', null),
@@ -65,7 +65,7 @@ for (const page of pages) {
 for (const page of pages) for (const p of page.parts) assert.ok(!/[✓✔▓░]/.test(JSON.stringify(p)), `${page.layout} uses a glyph the firmware lacks`)
 
 // Meter ticks only change text → same shape → upgrade, not rebuild. A new card version → rebuild.
-const glance = (meter: string, minute: number) => ambientPage({ type: 'ambient', mode: 'ears', context: 'Between', waiting: 0, errands: 0 }, meter, null, new Date(2026, 10, 25, 9, minute))
+const glance = (meter: string, minute: number) => ambientPage({ type: 'ambient', mode: 'ears', context: 'Between', waiting: 0, jobs: 0 }, meter, null, new Date(2026, 10, 25, 9, minute))
 assert.equal(shapeOf(glance('▁▁▁', 41)), shapeOf(glance('▅▇▃', 42)), 'meter and clock ticks never rebuild')
 const clock = (p: Page) => artKey(p.parts.find((x): x is ImagePart => x.kind === 'image')!)
 assert.notEqual(clock(glance('▁▁▁', 41)), clock(glance('▁▁▁', 42)), 'a new minute repaints the clock image')

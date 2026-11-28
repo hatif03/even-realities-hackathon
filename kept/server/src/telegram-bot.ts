@@ -66,6 +66,12 @@ export function startBot(db: Db, desk: Desk) {
     if (cb) {
       if (String(cb.message?.chat?.id) !== chat()) return api('answerCallbackQuery', { callback_query_id: cb.id, text: 'Not yours.' })
       const [tag, cardId, version, action] = String(cb.data).split(':')
+      if (tag === 'jb') {
+        // jb:<cardId>:<choice index>: answer a job's question from Telegram (same path as the lens)
+        desk.act(cardId, `answer:${version}`, 0, 'bot')
+        await api('answerCallbackQuery', { callback_query_id: cb.id, text: 'Answered' })
+        return api('editMessageReplyMarkup', { chat_id: chat(), message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {})
+      }
       if (tag === 'ap') {
         desk.act(cardId, action, Number(version), 'bot')
         const line = action === 'send' ? 'Sending… (undo on the lens or press Undo)' : action === 'drop' ? 'Dropped.' : action === 'undo' ? 'Undone. Still waiting.' : 'Later. It stays on your Desk.'
@@ -101,7 +107,18 @@ export function startBot(db: Db, desk: Desk) {
     }
   })()
 
-  return { linkUrl, popup, settle, linked: () => Boolean(chat()), stop: () => (running = false) }
+  // A message to the wearer when the glasses are off: a finished job, or a question with one-tap choices.
+  async function notify(text: string, opts: { url?: string; cardId?: string; choices?: string[] } = {}) {
+    const c = chat()
+    if (!c) return
+    const keyboard = [
+      ...(opts.choices && opts.cardId ? [opts.choices.map((label, i) => ({ text: label, callback_data: `jb:${opts.cardId}:${i}:x` }))] : []),
+      ...(opts.url ? [[{ text: 'Open the doc', url: opts.url }]] : []),
+    ]
+    await api('sendMessage', { chat_id: c, text, parse_mode: 'HTML', ...(keyboard.length ? { reply_markup: { inline_keyboard: keyboard } } : {}) })
+  }
+
+  return { linkUrl, popup, settle, notify, linked: () => Boolean(chat()), stop: () => (running = false) }
 }
 
 export type Bot = NonNullable<ReturnType<typeof startBot>>

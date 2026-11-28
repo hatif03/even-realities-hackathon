@@ -89,7 +89,7 @@ export function pairPage(code: string, host: string): Page {
 
 // Between conversations: the Glance. A dot clock, what's next, and whether anything is waiting.
 function glancePage(v: AmbientView, meter: string, listening: string | null, now: Date): Page {
-  const counts = [v.waiting ? `${v.waiting} WAITING` : '', v.errands ? `${v.errands} ERRAND${v.errands > 1 ? 'S' : ''}` : ''].filter(Boolean)
+  const counts = [v.waiting ? `${v.waiting} WAITING` : '', v.jobs ? `${v.jobs} JOB${v.jobs > 1 ? 'S' : ''} RUNNING` : ''].filter(Boolean)
   const next = v.next ? `NEXT ${v.next.at}\n${v.next.title}` : 'NOTHING NEXT'
   return {
     layout: 'glance',
@@ -106,7 +106,7 @@ function glancePage(v: AmbientView, meter: string, listening: string | null, now
 
 // In a conversation: one dim line; the rest of the lens stays clear for faces.
 function quietPage(v: AmbientView, meter: string, listening: string | null): Page {
-  const extras = [v.waiting ? `${v.waiting} waiting` : '', v.errands ? `${v.errands} errand${v.errands > 1 ? 's' : ''}` : ''].filter(Boolean)
+  const extras = [v.waiting ? `${v.waiting} waiting` : '', v.jobs ? `${v.jobs} job${v.jobs > 1 ? 's' : ''}` : ''].filter(Boolean)
   return {
     layout: 'quiet',
     parts: [rail(1, listening ?? [`${MODE_DOT[v.mode]} Kept`, v.context, ...extras].join(' · '), meter, 2), capture(2)],

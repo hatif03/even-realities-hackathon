@@ -14,6 +14,8 @@ import { createTgUser, tgUserConfigured } from './tg-user.ts'
 import { useCalendar, useTelegram } from './executor.ts'
 import { insertEvent } from './scheduler.ts'
 import { selftest } from './selftest.ts'
+import { createJobs, type Job } from './jobs.ts'
+import { taskRunner } from './task.ts'
 
 const PAIR_PAGE = readFileSync(new URL('../web/pair.html', import.meta.url), 'utf8').replace('{{LOGO}}', dotSvg('KEPT', 5))
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization' }
@@ -35,6 +37,42 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
   const tg = createTgUser(db)
   useTelegram(tg)
   useCalendar((p) => insertEvent(db, p))
+
+  // Background jobs: each state change becomes a lens card, or a Telegram message when no lens is open.
+  let tz = process.env.KEPT_TZ || 'UTC' // the glasses' zone, set when they connect
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const away = () => sessions.size === 0
+  function onJob(job: Job) {
+    const ref = `job:${job.id}`
+    if (job.status === 'done' && job.result) {
+      const [first = 'Done.', ...rest] = job.result.summary
+      desk.add({ kind: 'job', head: `DONE · ${job.title}`, action: first, detail: [...rest, ...(job.result.url ? ['+ Doc saved in Drive /Kept'] : [])].join('\n'), actions: [{ id: 'ok', label: 'Got it' }, { id: 'drop', label: 'Dismiss' }], flags: [], priority: 75 }, undefined, ref)
+      if (away()) void bot?.notify(`<b>Done · ${esc(job.title)}</b>\n${job.result.summary.map(esc).join('\n')}`, { url: job.result.url }).catch(() => {})
+    } else if (job.status === 'needs_input' && job.question) {
+      const q = job.question
+      const cardId = desk.add({ kind: 'job', head: `QUESTION · ${job.title}`, action: q.text, detail: 'Your background job needs one answer.', actions: [...q.choices.map((c, i) => ({ id: `answer:${i}`, label: c })), { id: 'drop', label: 'Stop the job' }], flags: [], priority: 85 }, undefined, ref)
+      if (away()) void bot?.notify(`<b>${esc(job.title)}</b> needs one answer:\n${esc(q.text)}`, { cardId, choices: q.choices }).catch(() => {})
+    } else if (job.status === 'failed') {
+      desk.add({ kind: 'job', head: `FAILED · ${job.title}`, action: (job.error ?? 'Something went wrong').slice(0, 60), detail: 'Nothing was sent anywhere.', actions: [{ id: 'retry', label: 'Retry' }, { id: 'drop', label: 'Dismiss' }], flags: [], priority: 60 }, undefined, ref)
+      if (away()) void bot?.notify(`<b>Failed · ${esc(job.title)}</b>\n${esc(job.error ?? '')}`).catch(() => {})
+    } else desk.refresh() // queued / running / cancelled: the running count on the lens
+  }
+  const jobs = createJobs(db, { task: taskRunner({ db, tz: () => tz, tg }) }, { onChange: (j) => onJob(j) })
+  desk.setJobCounter(jobs.active)
+  desk.on((e) => {
+    const ref = e.ref ?? desk.card(e.cardId)?.ref
+    if (!ref?.startsWith('job:')) return
+    const job = jobs.get(ref.slice(4))
+    if (!job) return
+    if (e.type === 'action' && e.actionId?.startsWith('answer:') && job.question) {
+      const choice = job.question.choices[Number(e.actionId.slice(7))]
+      if (choice && jobs.answer(job.id, choice)) desk.settle(e.cardId)
+    } else if (e.type === 'action' && e.actionId === 'retry') {
+      jobs.enqueue(job.kind, job.title, job.input)
+      desk.settle(e.cardId)
+    } else if (e.type === 'dropped' && job.status === 'needs_input') jobs.cancel(job.id)
+    desk.refresh()
+  })
   if (opts.bot !== false)
     void tg.connect().then((ok) => ok && console.log(`[telegram] account connected (${tg.me()})`)).catch((err) => console.warn('[telegram] reconnect failed:', err.message))
   // Glasses off (no lens connected) → anything that would send asks in Telegram instead.
@@ -59,6 +97,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
       speech: { deepgram: Boolean(process.env.DEEPGRAM_API_KEY) },
       ai: { model: process.env.LLM_MODEL || 'IFM/K2-Horizon-375B-A23B', configured: Boolean(process.env.LLM_API_KEY || process.env.IFM_API_KEY) },
       desk: desk.list(),
+      jobs: jobs.list(8).map((j) => ({ id: j.id, title: j.title, status: j.status, progress: j.progress, steps: j.steps, error: j.error, summary: j.result?.summary ?? [], url: j.result?.url ?? null, at: j.createdAt })),
     }
   }
 
@@ -146,6 +185,14 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
         if (!signedIn(req) && !dev) return json(401, { error: 'sign in' })
         return json(200, { checks: await selftest(db, { tg, botLinked: () => bot?.linked() ?? false, paid: url.searchParams.get('paid') === '1' }) })
       }
+      if (route === 'POST /dev/job' && dev) {
+        const { request, title } = await readJson(req)
+        return json(200, { id: jobs.enqueue('task', String(title || request).slice(0, 40), { request: String(request) }) })
+      }
+      if (route.startsWith('POST /api/jobs/') && route.endsWith('/cancel')) {
+        if (!signedIn(req)) return json(401, { error: 'sign in' })
+        return json(200, { ok: jobs.cancel(url.pathname.split('/')[3]) })
+      }
       if (route === 'POST /dev/ask' && dev) {
         const { question, cardId, instruction } = await readJson(req)
         for (const s of sessions) void (cardId ? s.edit(String(cardId), String(instruction)) : s.ask(String(question)))
@@ -174,11 +221,11 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
     const device = deviceForToken(db, url.searchParams.get('token'))
     wss.handleUpgrade(req, socket, head, (ws) => {
       if (!device) return ws.close(CLOSE_UNPAIRED, 'unpaired')
-      const session = runSession(ws, device, db, desk, tg)
+      const session = runSession(ws, device, db, desk, tg, { jobs, onTz: (z) => (tz = z) })
       sessions.add(session)
       ws.on('close', () => sessions.delete(session))
     })
   })
 
-  return { server, sessions, desk, bot }
+  return { server, sessions, desk, bot, jobs }
 }

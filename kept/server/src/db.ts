@@ -50,6 +50,9 @@ export function openDb(path = process.env.DATABASE_PATH ?? './data/kept.db'): Da
       created_at INTEGER NOT NULL
     );
   `)
+  // Added after the first release: a card's link to what made it (e.g. job:<id>).
+  const cols = db.prepare('PRAGMA table_info(cards)').all() as { name: string }[]
+  if (!cols.some((c) => c.name === 'ref')) db.exec('ALTER TABLE cards ADD COLUMN ref TEXT')
   return db
 }
 

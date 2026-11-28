@@ -9,6 +9,7 @@ import { lastSeconds, openLiveStt, pushUtterance, transcribeOnce, type LiveStt, 
 import { detect } from './detector.ts'
 import { AUTO_CONFIDENCE, cardFor, keyOf, routeTelegram } from './cards.ts'
 import type { TgUser } from './tg-user.ts'
+import type { Jobs } from './jobs.ts'
 import { llmConfigured } from './llm.ts'
 import { scheduleCardFor } from './scheduler.ts'
 import { googleEmail } from './google.ts'
@@ -26,7 +27,7 @@ const STT_RETRY_MS = 30_000
 const ROLES: Role[] = ['unknown', 'self', 'other']
 
 // One connected pair of glasses (PRD §5.8, §6.2). Holds the RAM-only transcript and the STT stream.
-export function runSession(ws: WebSocket, device: { id: string; mode: string }, db: Db, desk: Desk, tg?: TgUser): Session {
+export function runSession(ws: WebSocket, device: { id: string; mode: string }, db: Db, desk: Desk, tg?: TgUser, extra: { jobs?: Jobs; onTz?: (tz: string) => void } = {}): Session {
   let mode = (['ears', 'mark', 'paused'].includes(device.mode) ? device.mode : 'ears') as Mode
   const transcript: Utterance[] = []
   const key = process.env.DEEPGRAM_API_KEY
@@ -57,6 +58,13 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
     showOverlay({ ...base, answer: 'Thinking…', source: question.slice(0, 60), actions: [{ id: 'cancel', label: 'Cancel' }] })
     try {
       const a = await ask(question, { db, tz, google: Boolean(googleEmail(db)), telegram: tg?.connected() ? tg.search : null })
+      if (a.job && extra.jobs) {
+        // A task, not a question: it runs in the background and a card arrives when it's done.
+        extra.jobs.enqueue('task', a.job.title, { request: question })
+        console.log(`[ask] started job: ${a.job.title}`)
+        if (overlay?.id === id) showOverlay({ ...base, answer: "Started. Keep going — I'll put a card up when it's done.", source: `JOB · ${a.job.title}`, actions: [{ id: 'done', label: 'Got it' }] })
+        return
+      }
       console.log(`[ask] ${a.snippets} items · ${a.source || 'no source'}`)
       if (overlay?.id === id) showOverlay({ ...base, answer: a.answer, source: a.source, actions: [{ id: 'done', label: 'Done' }] })
     } catch (err) {
@@ -192,6 +200,7 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
         try {
           new Intl.DateTimeFormat('en', { timeZone: msg.tz })
           tz = msg.tz
+          extra.onTz?.(tz)
         } catch {
           /* unknown zone: keep the default */
         }

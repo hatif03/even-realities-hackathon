@@ -38,6 +38,7 @@ export function createDesk(
     quietTimer = setTimeout(refresh, QUIET_MS + 50)
     if (!was) refresh()
   }
+  let activeJobs = () => 0
   // Times on the lens follow the glasses' time zone (sent on connect), falling back to KEPT_TZ.
   let timeZone = process.env.KEPT_TZ || undefined
   const hhmm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone })
@@ -55,7 +56,7 @@ export function createDesk(
   const setCard = (id: string, status: string) => db.prepare('UPDATE cards SET status = ? WHERE id = ?').run(status, id)
 
   // Outcome events for other surfaces (the Telegram popup).
-  type DeskEvent = { type: 'added' | 'sent' | 'failed' | 'dropped'; cardId: string }
+  type DeskEvent = { type: 'added' | 'sent' | 'failed' | 'dropped' | 'action'; cardId: string; actionId?: string; ref?: string | null }
   const listeners: ((e: DeskEvent) => void)[] = []
   const emit = (e: DeskEvent) => listeners.forEach((fn) => fn(e))
 
@@ -64,15 +65,15 @@ export function createDesk(
     const c = card(id)
     if (!c) return undefined
     const a = approval(c.approval_id)
-    return { view: JSON.parse(c.view_json) as Omit<CardView, 'type' | 'id' | 'version'>, status: c.status, approval: a && { version: a.version, label: a.label, status: a.status } }
+    return { view: JSON.parse(c.view_json) as Omit<CardView, 'type' | 'id' | 'version'>, status: c.status, ref: (c as CardRow & { ref?: string }).ref ?? null, approval: a && { version: a.version, label: a.label, status: a.status } }
   }
 
-  function add(c: NewCard, a?: NewApproval) {
+  function add(c: NewCard, a?: NewApproval, ref?: string) {
     const { priority, ...view } = c
     const id = randomUUID()
     const approvalId = a ? randomUUID() : null
     const now = Date.now()
-    db.prepare('INSERT INTO cards (id, view_json, priority, approval_id, created_at) VALUES (?, ?, ?, ?, ?)').run(id, JSON.stringify(view), priority, approvalId, now)
+    db.prepare('INSERT INTO cards (id, view_json, priority, approval_id, created_at, ref) VALUES (?, ?, ?, ?, ?, ?)').run(id, JSON.stringify(view), priority, approvalId, now, ref ?? null)
     if (a) db.prepare('INSERT INTO approvals (id, card_id, kind, payload_json, label, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(approvalId, id, a.kind, JSON.stringify(a.payload), a.label, now)
     refresh()
     emit({ type: 'added', cardId: id })
@@ -95,7 +96,7 @@ export function createDesk(
     }
     const held = (db.prepare("SELECT COUNT(*) AS n FROM cards WHERE status = 'held'").get() as { n: number }).n
     const quiet = inConversation()
-    return { type: 'ambient', mode: 'ears', context: quiet ? 'In conversation' : 'Between', waiting: held, errands: 0, quiet } // mode is the session's
+    return { type: 'ambient', mode: 'ears', context: quiet ? 'In conversation' : 'Between', waiting: held, jobs: activeJobs(), quiet } // mode is the session's
   }
   const refresh = () => show(view())
 
@@ -133,6 +134,9 @@ export function createDesk(
       }
     }
     if (c && actionId === 'later' && c.status === 'pending') setCard(c.id, 'held')
+    if (c && actionId === 'ok' && (c.status === 'pending' || c.status === 'held')) setCard(c.id, 'done')
+    // Anything else belongs to whatever made the card (a job's answer, a retry): pass it on.
+    if (c && !['send', 'undo', 'later', 'drop', 'ok'].includes(actionId) && c.status === 'pending') emit({ type: 'action', cardId: c.id, actionId, ref: (c as CardRow & { ref?: string }).ref ?? null })
     if (c && actionId === 'drop' && (c.status === 'pending' || c.status === 'held')) {
       setCard(c.id, 'dropped')
       if (a?.status === 'pending') db.prepare("UPDATE approvals SET status = 'dropped' WHERE id = ?").run(a.id)
@@ -176,7 +180,8 @@ export function createDesk(
     })
   }
 
-  return { add, act, view, refresh, heard, setTimeZone, card: cardInfo, list, updateDraft, draftOf, on: (fn: (e: DeskEvent) => void) => listeners.push(fn), stop: () => (timers.forEach(clearTimeout), clearTimeout(quietTimer)) }
+  const settle = (id: string) => setCard(id, 'done')
+  return { add, act, view, refresh, heard, setTimeZone, settle, setJobCounter: (fn: () => number) => (activeJobs = fn), card: cardInfo, list, updateDraft, draftOf, on: (fn: (e: DeskEvent) => void) => listeners.push(fn), stop: () => (timers.forEach(clearTimeout), clearTimeout(quietTimer)) }
 }
 
 export type Desk = ReturnType<typeof createDesk>
