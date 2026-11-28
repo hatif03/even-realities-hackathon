@@ -62,6 +62,20 @@ export async function chat(req: ChatRequest, attempts = 3): Promise<ChatResult> 
   }
 }
 
+// Structured call that always comes back readable: K2 reasons before it answers, so a reply can run out of
+// room before the JSON. One retry with twice the room; the second reply is returned as is (callers parse it).
+export async function chatJson(req: ChatRequest): Promise<ChatResult> {
+  const first = await chat(req)
+  try {
+    parseJson(first.content)
+    return first
+  } catch {
+    console.warn(`[llm] ${req.schema?.name ?? 'reply'} unreadable (${first.content.length} chars), retrying with more room`)
+  }
+  const second = await chat({ ...req, maxTokens: (req.maxTokens ?? 1024) * 2 })
+  return { ...second, ms: first.ms + second.ms }
+}
+
 // Structured output, read tolerantly: K2 occasionally wraps the JSON in reasoning text.
 export function parseJson<T>(content: string): T {
   try {

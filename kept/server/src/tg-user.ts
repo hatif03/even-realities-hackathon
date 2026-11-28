@@ -4,10 +4,16 @@
 import { Api, TelegramClient } from 'telegram'
 import { StringSession } from 'telegram/sessions/index.js'
 import { computeCheck } from 'telegram/Password.js'
+import { NewMessage, type NewMessageEvent } from 'telegram/events/index.js'
 import type { Db } from './db.ts'
 import { getSecret, getSetting, putSecret, putSetting } from './secrets.ts'
 
 export type Peer = { id: string; display: string; username?: string }
+export type Incoming = { chatId: string; chatTitle: string; from: string; text: string; isGroup: boolean; at: number }
+
+// The chats the wearer picked to see on the lens (names, comma-separated; matched case-insensitively).
+export const watchList = (db: Db) => (getSetting(db, 'tg.watch') ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+const nameOf = (e: any) => e?.title ?? ([e?.firstName, e?.lastName].filter(Boolean).join(' ') || e?.username || 'Telegram')
 
 const apiId = () => Number(process.env.TG_API_ID)
 const apiHash = () => process.env.TG_API_HASH ?? ''
@@ -16,6 +22,24 @@ export const tgUserConfigured = () => Boolean(apiId() && apiHash())
 export function createTgUser(db: Db) {
   let client: TelegramClient | null = null
   let login: { client: TelegramClient; phone: string; phoneCodeHash: string } | null = null
+  const listeners: ((m: Incoming) => void)[] = []
+
+  // New messages, only from the chats the wearer picked ("see new messages only from the chats you pick").
+  // A picked chat is let through even if it is a bot; everything else is ignored before any model sees it.
+  function listen(c: TelegramClient) {
+    c.addEventHandler(async (e: NewMessageEvent) => {
+      const m = e.message
+      if (!m?.message || m.out) return
+      const picked = watchList(db)
+      if (!picked.length) return
+      const chat = await m.getChat().catch(() => undefined)
+      const title = nameOf(chat)
+      if (!picked.some((w) => title.toLowerCase().includes(w))) return
+      const sender = e.isPrivate ? chat : await m.getSender().catch(() => undefined)
+      const ev = { chatId: String(m.chatId), chatTitle: title, from: nameOf(sender), text: m.message.slice(0, 1000), isGroup: !e.isPrivate, at: m.date * 1000 }
+      for (const fn of listeners) fn(ev)
+    }, new NewMessage({ incoming: true }))
+  }
 
   const newClient = (session: string) => {
     const c = new TelegramClient(new StringSession(session), apiId(), apiHash(), { connectionRetries: 3, floodSleepThreshold: 60 })
@@ -28,6 +52,7 @@ export function createTgUser(db: Db) {
     const me = (await c.getMe()) as Api.User
     putSetting(db, 'tg.me', me.username ? `@${me.username}` : [me.firstName, me.lastName].filter(Boolean).join(' '))
     client = c
+    listen(c)
     await c.getDialogs({ limit: 200 }) // warm the entity cache so stored peer ids resolve at send time
     login = null
   }
@@ -40,6 +65,7 @@ export function createTgUser(db: Db) {
     await c.connect()
     if (!(await c.checkAuthorization())) return false
     client = c
+    listen(c)
     await c.getDialogs({ limit: 200 })
     return true
   }
@@ -103,6 +129,13 @@ export function createTgUser(db: Db) {
     )
   }
 
+  // The last few messages of one chat, oldest first, for drafting a reply in context.
+  async function history(chatId: string, limit = 6) {
+    if (!client) return []
+    const msgs = await client.getMessages(chatId, { limit })
+    return Promise.all(msgs.reverse().filter((m) => m.message).map(async (m) => ({ who: nameOf(await m.getSender().catch(() => undefined)), text: m.message.slice(0, 400), out: Boolean(m.out) })))
+  }
+
   // Only the executor calls this, with an approved payload.
   async function send(peerId: string, text: string) {
     if (!client) throw new Error('Telegram account not connected')
@@ -111,7 +144,7 @@ export function createTgUser(db: Db) {
     return String(m.id)
   }
 
-  return { connect, startLogin, submitCode, submitPassword, resolve, search, send, connected: () => Boolean(client), me: () => getSetting(db, 'tg.me') }
+  return { connect, startLogin, submitCode, submitPassword, resolve, search, send, history, onIncoming: (fn: (m: Incoming) => void) => void listeners.push(fn), connected: () => Boolean(client), me: () => getSetting(db, 'tg.me') }
 }
 
 export type TgUser = ReturnType<typeof createTgUser>

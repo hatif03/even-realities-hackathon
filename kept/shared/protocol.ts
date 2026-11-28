@@ -34,7 +34,7 @@ export type PanelView = { type: 'panel'; id: string; head: string; left: string[
 export type View = AmbientView | CardView | UndoView | DeskView | NoticeView | AnswerView | PanelView
 
 // Contextual menu item ids, shared so the server can act on Brief and Status.
-export const MENU = { wrap: 1, ask: 2, desk: 3, mode: 4, pause: 5, brief: 6, status: 7 } as const
+export const MENU = { wrap: 1, ask: 2, desk: 3, mode: 4, pause: 5, brief: 6, status: 7, inbox: 8 } as const
 
 export type ClientMsg =
   | { t: 'hello'; mode: Mode; launch: string; sdk: string; tz: string }

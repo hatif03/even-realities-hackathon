@@ -11,10 +11,15 @@ import { authUrl, finishAuth, gfetch, googleConfigured, googleEmail, sendEmail }
 import { getSetting } from './secrets.ts'
 import { startBot } from './telegram-bot.ts'
 import { createTgUser, tgUserConfigured } from './tg-user.ts'
-import { useCalendar, useGmail, useTelegram } from './executor.ts'
+import { useCalendar, useGmail, useNotion, useTelegram } from './executor.ts'
 import { insertEvent, localHHMM } from './scheduler.ts'
 import { createRoutines, type Routines } from './routines.ts'
 import { briefPanel } from './panels.ts'
+import { createAgent } from './agent.ts'
+import { archiveMail, draftReply, telegramCard } from './inbox.ts'
+import { addTask } from './notion.ts'
+import { putSetting } from './secrets.ts'
+import { watchList, type Incoming } from './tg-user.ts'
 import { selftest } from './selftest.ts'
 import { createJobs, type Job } from './jobs.ts'
 import { taskRunner } from './task.ts'
@@ -40,12 +45,14 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
   useTelegram(tg)
   useCalendar((p) => insertEvent(db, p))
   useGmail((p) => sendEmail(db, p))
+  useNotion((p) => addTask(db, p))
 
   // Background jobs: each state change becomes a lens card, or a Telegram message when no lens is open.
-  let tz = process.env.KEPT_TZ || 'UTC' // the glasses' zone, set when they connect
+  let tz = getSetting(db, 'tz') || process.env.KEPT_TZ || 'UTC' // the glasses' zone, remembered from their last hello
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const away = () => sessions.size === 0
   let routines: Routines | null = null
+  const viaTelegram = (job: Job) => (job.input as { via?: string } | null)?.via === 'telegram'
   function onJob(job: Job) {
     const ref = `job:${job.id}`
     const routineId = (job.input as { routineId?: string } | null)?.routineId
@@ -53,7 +60,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
     if (job.status === 'done' && job.result) {
       const [first = 'Done.', ...rest] = job.result.summary
       desk.add({ kind: 'job', head: `DONE · ${job.title}`, action: first, detail: [...rest, ...(job.result.url ? ['+ Doc saved in Drive /Kept'] : [])].join('\n'), actions: [{ id: 'ok', label: 'Got it' }, { id: 'drop', label: 'Dismiss' }], flags: [], priority: 75 }, undefined, ref)
-      if (away()) void bot?.notify(`<b>Done · ${esc(job.title)}</b>\n${job.result.summary.map(esc).join('\n')}`, { url: job.result.url }).catch(() => {})
+      if (away() || viaTelegram(job)) void bot?.notify(`<b>Done · ${esc(job.title)}</b>\n${job.result.summary.map(esc).join('\n')}`, { url: job.result.url }).catch(() => {})
     } else if (job.status === 'needs_input' && job.question) {
       const q = job.question
       const cardId = desk.add({ kind: 'job', head: `QUESTION · ${job.title}`, action: q.text, detail: 'Your background job needs one answer.', actions: [...q.choices.map((c, i) => ({ id: `answer:${i}`, label: c })), { id: 'drop', label: 'Stop the job' }], flags: [], priority: 85 }, undefined, ref)
@@ -83,6 +90,48 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
     if (e.type !== 'action' || e.actionId !== 'brief') return
     desk.settle(e.cardId)
     sessions.forEach((s) => void s.panel('brief'))
+  })
+
+  // One agent behind every surface: Ask on the lens and chat with @KeptBot (text or voice notes).
+  const agent = createAgent({ db, desk, jobs, routines, tg, tz: () => tz })
+  bot?.onText(async (text) => {
+    console.log(`[bot] request: ${text.slice(0, 80)}`)
+    const r = await agent.handle(text, 'telegram')
+    // Asked from Telegram, so anything to approve is shown there too (the lens gets it as well).
+    if (!away()) for (const id of r.cardIds) if (desk.card(id)?.approval) void bot.popup(id).catch(() => {})
+    return { text: r.text, source: r.source }
+  })
+
+  // New Telegram messages in the chats the wearer picked → a card with a drafted reply. A newer message
+  // from the same chat replaces its waiting card, so a busy chat is one card, not ten.
+  const replyCards = new Map<string, string>()
+  async function onIncoming(m: Incoming, withHistory = true) {
+    try {
+      // The chat's recent lines for context, always ending with this message (history can lag the event).
+      const recent = withHistory ? await tg.history(m.chatId, 6).catch(() => []) : []
+      const thread = [...recent.filter((x) => x.text !== m.text).slice(-5), { who: m.from, text: m.text, out: false }]
+      const r = await draftReply(thread, 'Telegram')
+      const built = telegramCard(m, r)
+      const prev = replyCards.get(m.chatId)
+      if (prev && desk.card(prev)?.status === 'pending') desk.act(prev, 'drop', 0)
+      replyCards.set(m.chatId, desk.add(built.card, built.approval, `tg:${m.chatId}`))
+      console.log(`[telegram] new message in ${m.chatTitle} → card${r.draft ? ' with a reply' : ''}`)
+    } catch (err) {
+      console.warn('[telegram] incoming failed:', (err as Error).message)
+    }
+  }
+  tg.onIncoming((m) => void onIncoming(m))
+
+  // Inbox cards: Archive is the wearer's own mailbox (no approval); a sent reply archives its email too.
+  desk.on((e) => {
+    const ref = e.ref ?? desk.card(e.cardId)?.ref
+    if (!ref?.startsWith('gmail:')) return
+    const id = ref.slice(6)
+    if (e.type === 'action' && e.actionId === 'archive') {
+      desk.settle(e.cardId)
+      void archiveMail(db, id).catch((err) => console.warn('[gmail] archive failed:', err.message))
+    }
+    if (e.type === 'sent') void archiveMail(db, id).catch(() => {})
   })
   desk.on((e) => {
     const ref = e.ref ?? desk.card(e.cardId)?.ref
@@ -118,7 +167,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
     return {
       glasses: { connected: devices.length > 0, mode: devices[0]?.mode() ?? null },
       google: { configured: googleConfigured(), email: googleEmail(db) ?? null, renewBy: connectedAt ? connectedAt + 7 * 864e5 : null },
-      telegram: { configured: Boolean(bot), linked: bot?.linked() ?? false, bot: getSetting(db, 'tg.botUsername') ?? null, account: { configured: tgUserConfigured(), connected: tg.connected(), me: tg.connected() ? (tg.me() ?? null) : null } },
+      telegram: { configured: Boolean(bot), linked: bot?.linked() ?? false, bot: getSetting(db, 'tg.botUsername') ?? null, account: { configured: tgUserConfigured(), connected: tg.connected(), me: tg.connected() ? (tg.me() ?? null) : null }, watch: watchList(db) },
       speech: { deepgram: Boolean(process.env.DEEPGRAM_API_KEY) },
       ai: { model: process.env.LLM_MODEL || 'IFM/K2-Horizon-375B-A23B', configured: Boolean(process.env.LLM_API_KEY || process.env.IFM_API_KEY) },
       desk: desk.list(),
@@ -259,6 +308,23 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
         const iso = (t: number) => new Date(t).toISOString()
         return json(200, { id: await insertEvent(db, { summary: String(title), start: iso(start), end: iso(start + 30 * 60_000), timeZone: 'UTC', attendees: [] }) })
       }
+      if (route === 'POST /api/tg/watch' && (signedIn(req) || dev)) {
+        // The chats whose new messages reach the lens, by name (comma-separated); empty = none.
+        const names = String((await readJson(req)).names ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 20)
+        putSetting(db, 'tg.watch', names.join(', '))
+        return json(200, { watch: watchList(db) })
+      }
+      if (route === 'POST /dev/incoming' && dev) {
+        // Scenario runner: an incoming Telegram message through the same path as a real one.
+        const m = await readJson(req)
+        await onIncoming({ chatId: String(m.chatId ?? 'me'), chatTitle: String(m.chatTitle ?? 'Saved Messages'), from: String(m.from ?? 'Someone'), text: String(m.text ?? ''), isGroup: Boolean(m.isGroup), at: Date.now() }, false) // a staged message has no real history
+        return json(200, { ok: true })
+      }
+      if (route === 'POST /dev/bot' && dev) {
+        // Scenario runner: what @KeptBot would answer to a message (no Telegram round trip).
+        const r = await agent.handle(String((await readJson(req)).text ?? ''), 'telegram')
+        return json(200, r)
+      }
       if (route === 'POST /dev/drop' && dev) {
         // Scenario cleanup: drop a card without tapping (a mis-tap could land on Send).
         const { cardId } = await readJson(req)
@@ -286,7 +352,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
     const device = deviceForToken(db, url.searchParams.get('token'))
     wss.handleUpgrade(req, socket, head, (ws) => {
       if (!device) return ws.close(CLOSE_UNPAIRED, 'unpaired')
-      const session = runSession(ws, device, db, desk, tg, { jobs, routines: routines ?? undefined, onTz: (z) => (tz = z) })
+      const session = runSession(ws, device, db, desk, tg, { jobs, routines: routines ?? undefined, agent, onTz: (z) => void putSetting(db, 'tz', (tz = z)) })
       sessions.add(session)
       ws.on('close', () => sessions.delete(session))
     })

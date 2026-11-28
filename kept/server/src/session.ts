@@ -3,7 +3,8 @@ import type { AnswerView, ClientMsg, Mode, PanelView, ServerMsg, View } from '..
 import { MENU } from '../../shared/protocol.ts'
 import { briefPanel, statusPanel } from './panels.ts'
 import type { Routines } from './routines.ts'
-import { sayTime } from './scheduler.ts'
+import type { Agent } from './agent.ts'
+import type { Answer } from './ask.ts'
 import { randomUUID } from 'node:crypto'
 import { ask, rewriteDraft } from './ask.ts'
 import { FRAME } from '../../shared/protocol.ts'
@@ -33,7 +34,7 @@ const STT_RETRY_MS = 30_000
 const ROLES: Role[] = ['unknown', 'self', 'other']
 
 // One connected pair of glasses (PRD §5.8, §6.2). Holds the RAM-only transcript and the STT stream.
-export function runSession(ws: WebSocket, device: { id: string; mode: string }, db: Db, desk: Desk, tg?: TgUser, extra: { jobs?: Jobs; routines?: Routines; onTz?: (tz: string) => void } = {}): Session {
+export function runSession(ws: WebSocket, device: { id: string; mode: string }, db: Db, desk: Desk, tg?: TgUser, extra: { jobs?: Jobs; routines?: Routines; agent?: Agent; onTz?: (tz: string) => void } = {}): Session {
   let mode = (['ears', 'mark', 'paused'].includes(device.mode) ? device.mode : 'ears') as Mode
   const transcript: Utterance[] = []
   const key = process.env.DEEPGRAM_API_KEY
@@ -57,45 +58,22 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
     present(deskView)
   }
 
-  // Ask: a spoken question → "Thinking…" → answer + source. Cancel or Done returns to the Desk.
-  async function runAsk(question: string) {
+  // Ask: a spoken request → "Thinking…" → the agent routes it (answer, job, routine, task, inbox, panel).
+  // `preset` skips the routing step for menu items that already say what they want. Cancel or Done
+  // returns to the Desk; a request cancelled while thinking does nothing.
+  async function runAsk(question: string, preset?: Answer['intent']) {
     const id = randomUUID()
     const base = { type: 'answer' as const, id, question }
     showOverlay({ ...base, answer: 'Thinking…', source: question.slice(0, 60), actions: [{ id: 'cancel', label: 'Cancel' }] })
     try {
-      const a = await ask(question, { db, tz, google: Boolean(googleEmail(db)), telegram: tg?.connected() ? tg.search : null })
+      const agent = extra.agent
+      if (!agent) throw new Error('no agent')
+      const a: Answer = preset ? { intent: preset, answer: '', source: '', snippets: 0 } : await ask(question, agent.ctx())
       if (overlay?.id !== id) return // cancelled while thinking
-      const say = (answer: string, source = '') => void showOverlay({ ...base, answer, source, actions: [{ id: 'done', label: 'Got it' }] })
-      const jobs = extra.jobs
-      if (a.intent === 'task' && jobs) {
-        // Work, not a question: it runs in the background and a card arrives when it's done.
-        jobs.enqueue('task', a.title ?? 'Task', { request: question })
-        console.log(`[ask] started job: ${a.title}`)
-        return say("Started. Keep going — I'll put a card up when it's done.", `JOB · ${a.title}`)
-      }
-      if (a.intent === 'routine' && extra.routines) {
-        try {
-          const r = extra.routines.add(a.title ?? 'Routine', question, a.days ?? [], a.at ?? '')
-          const days = r.days.length === 7 ? 'Every day' : r.days.join(' ')
-          return say(`${days} at ${sayTime(r.at)}: ${r.title}. Each run lands as a card and a Doc. Turn it off on the dashboard.`, 'ROUTINE · saved')
-        } catch (err) {
-          return say((err as Error).message, 'ROUTINE')
-        }
-      }
-      if (a.intent === 'brief') return void runPanel('brief')
-      if (a.intent === 'status') return void runPanel('status')
-      if (a.intent === 'jobs' || a.intent === 'stop') {
-        const live = (jobs?.list(10) ?? []).filter((j) => ['queued', 'running', 'needs_input'].includes(j.status))
-        if (!live.length) return say('Nothing is running in the background.', 'JOBS')
-        if (a.intent === 'stop') {
-          jobs!.cancel(live[0].id)
-          return say(`Stopped: ${live[0].title}.`, 'JOBS')
-        }
-        const line = live.map((j) => `${j.title}: ${j.status === 'needs_input' ? 'needs your answer' : j.progress || `${j.steps} steps done`}`).join(' · ')
-        return say(line, `JOBS · ${live.length} running`)
-      }
-      console.log(`[ask] ${a.snippets} items · ${a.source || 'no source'}`)
-      if (overlay?.id === id) showOverlay({ ...base, answer: a.answer, source: a.source, actions: [{ id: 'done', label: 'Done' }] })
+      if (a.intent === 'brief' || a.intent === 'status') return void runPanel(a.intent)
+      const r = await agent.act(a, question, 'lens')
+      console.log(`[ask] ${a.intent} · ${r.source || 'no source'}`)
+      if (overlay?.id === id) showOverlay({ ...base, answer: r.text, source: r.source, actions: [{ id: 'done', label: 'Got it' }] })
     } catch (err) {
       console.warn('[ask] failed:', (err as Error).message)
       if (overlay?.id === id) showOverlay({ ...base, answer: "Couldn't answer that right now.", source: '', actions: [{ id: 'done', label: 'Done' }] })
@@ -265,6 +243,7 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
       case 'input':
         if (msg.kind === 'menu' && msg.itemId === MENU.brief) void runPanel('brief')
         if (msg.kind === 'menu' && msg.itemId === MENU.status) void runPanel('status')
+        if (msg.kind === 'menu' && msg.itemId === MENU.inbox) void runAsk('Clear my inbox', 'inbox')
         console.log(`[input] ${msg.kind} on ${msg.layout} from source ${msg.source}`)
         break
       case 'ptt':

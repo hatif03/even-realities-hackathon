@@ -80,19 +80,20 @@ export async function accessToken(db: Db): Promise<string> {
 // JSON REST call with the wearer's token. One retry on 401 (token revoked between calls).
 // Send one plain-text email as the wearer (an approved payload only; see executor.ts). Header values
 // come from contacts and the model, so line breaks are stripped: no header injection.
-export async function sendEmail(db: Db, p: { to: string; subject: string; text: string }): Promise<string> {
+export async function sendEmail(db: Db, p: { to: string; subject: string; text: string; threadId?: string; inReplyTo?: string }): Promise<string> {
   const one = (s: string) => s.replace(/[\r\n]+/g, ' ').trim()
   if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(one(p.to))) throw new Error('not one email address')
   const mime = [
     `To: ${one(p.to)}`,
     `Subject: =?UTF-8?B?${Buffer.from(one(p.subject)).toString('base64')}?=`,
+    ...(p.inReplyTo ? [`In-Reply-To: ${one(p.inReplyTo)}`, `References: ${one(p.inReplyTo)}`] : []), // a reply stays in its thread
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',
     '',
     Buffer.from(p.text).toString('base64'),
   ].join('\r\n')
-  const r = (await gfetch(db, 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', body: JSON.stringify({ raw: Buffer.from(mime).toString('base64url') }) })) as { id: string }
+  const r = (await gfetch(db, 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', body: JSON.stringify({ raw: Buffer.from(mime).toString('base64url'), ...(p.threadId ? { threadId: p.threadId } : {}) }) })) as { id: string }
   return r.id
 }
 

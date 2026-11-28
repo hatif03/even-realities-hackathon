@@ -18,8 +18,12 @@ export function useTelegram(tg: { send(peerId: string, text: string): Promise<st
   adapters['telegram.send'] = async (p) => ({ ok: true, ref: await tg.send(String(p.peerId), String(p.text)) })
 }
 
-export function useGmail(send: (p: { to: string; subject: string; text: string }) => Promise<string>) {
-  adapters['gmail.send'] = async (p) => ({ ok: true, ref: await send({ to: String(p.to), subject: String(p.subject), text: String(p.text) }) })
+export function useGmail(send: (p: { to: string; subject: string; text: string; threadId?: string; inReplyTo?: string }) => Promise<string>) {
+  adapters['gmail.send'] = async (p) => ({ ok: true, ref: await send({ to: String(p.to), subject: String(p.subject), text: String(p.text), threadId: p.threadId ? String(p.threadId) : undefined, inReplyTo: p.inReplyTo ? String(p.inReplyTo) : undefined }) })
+}
+
+export function useNotion(add: (p: { name: string; due: string }) => Promise<string>) {
+  adapters['notion.task'] = async (p) => ({ ok: true, ref: await add({ name: String(p.name), due: String(p.due ?? '') }) })
 }
 
 export function useCalendar(insert: (p: { summary: string; start: string; end: string; timeZone: string; attendees: string[] }) => Promise<string>) {

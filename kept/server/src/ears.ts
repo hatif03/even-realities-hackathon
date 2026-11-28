@@ -97,6 +97,19 @@ export function openLiveStt(key: string, onUtterance: (text: string) => void, on
 }
 
 // One-shot transcription of a buffer (Mark-only mode sends the last 30 s only when the wearer taps).
+// A whole recorded file in any container Deepgram reads (a Telegram voice note is OGG/Opus).
+export async function transcribeFile(key: string, audio: Uint8Array, mime: string): Promise<string> {
+  const res = await fetch('https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&mip_opt_out=true', {
+    method: 'POST',
+    headers: { authorization: `Token ${key}`, 'content-type': mime },
+    body: new Uint8Array(audio),
+    signal: AbortSignal.timeout(30_000),
+  })
+  if (!res.ok) throw new Error(`deepgram ${res.status}: ${(await res.text()).slice(0, 200)}`)
+  const j = (await res.json()) as any
+  return String(j.results?.channels?.[0]?.alternatives?.[0]?.transcript ?? '').trim()
+}
+
 export async function transcribeOnce(key: string, pcm: Uint8Array): Promise<string> {
   const qs = new URLSearchParams({ model: 'nova-3', encoding: 'linear16', sample_rate: '16000', channels: '1', smart_format: 'true', mip_opt_out: 'true' })
   const res = await fetch(`https://api.deepgram.com/v1/listen?${qs}`, {

@@ -54,6 +54,7 @@ function menu(mode: Mode) {
     { id: MENU.ask, name: 'Ask' },
     { id: MENU.brief, name: 'Brief' },
     { id: MENU.status, name: 'Status' },
+    { id: MENU.inbox, name: 'Inbox' },
     { id: MENU.desk, name: 'Desk' },
     { id: MENU.mode, name: mode === 'mark' ? 'Ears on' : 'Mark only' },
     { id: MENU.pause, name: mode === 'paused' ? 'Resume' : 'Pause 10 min' },

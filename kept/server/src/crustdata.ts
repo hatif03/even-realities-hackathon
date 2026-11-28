@@ -10,7 +10,7 @@ const FIELDS = ['basic_info', 'headcount.total', 'headcount.growth_percent', 'fu
 
 export const domainOf = (email: string) => {
   const d = email.split('@')[1]?.toLowerCase().trim() ?? ''
-  return d && !FREE_MAIL.test(d) ? d : ''
+  return d && !FREE_MAIL.test(d) && !/\.(example|test|invalid|localhost)$/.test(d) ? d : '' // reserved test domains have no company
 }
 
 type Company = { basic_info?: any; headcount?: any; funding?: any; revenue?: any }

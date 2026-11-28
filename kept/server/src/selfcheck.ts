@@ -16,6 +16,7 @@ import type { Detected } from './detector.ts'
 import { openDb } from './db.ts'
 import { createRoutines, due } from './routines.ts'
 import { factLine } from './crustdata.ts'
+import { isAutomated, mailCard, telegramCard } from './inbox.ts'
 import { createApp } from './app.ts'
 import { confirmPairing, deviceForToken, pairingStatus, startPairing } from './pairing.ts'
 import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears.ts'
@@ -402,6 +403,29 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   const line = factLine({ basic_info: { name: 'Acme', primary_domain: 'acme.com', year_founded: 2019 }, headcount: { total: 45, growth_percent: { yoy: 12.4 } }, funding: { total_investment_usd: 4_000_000, last_round_type: 'series_a', last_round_amount_usd: 3_000_000, last_fundraise_date: '2026-10-01' } })
   assert.equal(line, 'Acme (acme.com) · founded 2019 · 45 staff (+12% YoY) · raised $4M total · last round series a $3M (2026-10)')
   assert.equal(factLine({ basic_info: { name: 'Tiny', employee_count_range: '1-10' } }), 'Tiny () · 1-10 staff')
+}
+
+// Incoming messages: a reply draft becomes a Send approval to that exact chat / thread; no draft → no Send.
+{
+  const tgMsg = { chatId: '777', chatTitle: 'Work group', from: 'Priya', text: 'Can you share the pilot plan before standup?', isGroup: true }
+  const withDraft = telegramCard(tgMsg, { gist: 'Wants the pilot plan', draft: 'Sharing it in ten minutes.' })
+  assert.equal(withDraft.card.head, 'TELEGRAM · Priya in Work group')
+  assert.deepEqual([withDraft.approval?.kind, (withDraft.approval?.payload as { peerId: string }).peerId], ['telegram.send', '777'])
+  assert.ok(withDraft.card.detail?.includes('"Sharing it in ten minutes."'), 'the draft is quoted so Edit by voice can replace it')
+  const fyi = telegramCard({ ...tgMsg, isGroup: false }, { gist: 'Says thanks', draft: '' })
+  assert.equal(fyi.approval, undefined)
+  assert.deepEqual(fyi.card.actions.map((a) => a.id), ['ok', 'drop'])
+  const mail = { id: 'm1', threadId: 't1', from: 'Dana Ruiz <dana@acme.example>', replyTo: 'Dana Ruiz <dana@acme.example>', subject: 'DPA template', messageId: '<abc@mail>', snippet: 'Can you send the DPA?', when: 0 }
+  const m = mailCard(mail, { gist: 'Needs the DPA template', draft: 'Attaching it today.' }, 1, 3)
+  assert.equal(m.card.head, 'INBOX 1/3 · Dana Ruiz')
+  assert.deepEqual(m.card.actions.map((a) => a.id), ['send', 'edit', 'archive', 'later'])
+  const p = m.approval?.payload as { to: string; subject: string; threadId: string; inReplyTo: string }
+  assert.deepEqual([m.approval?.kind, p.to, p.subject, p.threadId, p.inReplyTo], ['gmail.send', 'dana@acme.example', 'Re: DPA template', 't1', '<abc@mail>'])
+  assert.deepEqual(mailCard(mail, { gist: 'FYI', draft: '' }, 2, 3).card.actions.map((a) => a.id), ['archive', 'later'], 'nothing to reply → archive or later')
+  const hdr = (o: Record<string, string>) => (n: string) => o[n] ?? ''
+  assert.ok(isAutomated(hdr({ 'List-Unsubscribe': '<mailto:u@x.com>' })) && isAutomated(hdr({ From: 'LinkedIn <notifications-noreply@linkedin.com>' })) && isAutomated(hdr({ 'Auto-Submitted': 'auto-generated' })))
+  assert.ok(!isAutomated(hdr({ From: 'Dana Ruiz <dana@acme.example>' })), 'a person is not automated')
+  assert.equal(mailCard({ ...mail, subject: 'Re: DPA template' }, { gist: '', draft: 'ok' }, 1, 1).approval?.payload && (mailCard({ ...mail, subject: 'Re: DPA template' }, { gist: '', draft: 'ok' }, 1, 1).approval!.payload as { subject: string }).subject, 'Re: DPA template', 'no "Re: Re:"')
 }
 
 console.log('server selfcheck: ok')

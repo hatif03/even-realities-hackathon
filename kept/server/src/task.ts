@@ -7,7 +7,7 @@ import type { Runner } from './jobs.ts'
 import type { TgUser } from './tg-user.ts'
 import { calendarNext, gmailSearch, type Snippet } from './ask.ts'
 import { googleEmail } from './google.ts'
-import { chat, parseJson } from './llm.ts'
+import { chatJson, parseJson } from './llm.ts'
 import { notionConfigured, notionGather } from './notion.ts'
 import { companyFacts } from './crustdata.ts'
 import { createDoc } from './kept-drive.ts'
@@ -37,7 +37,7 @@ const DOC = {
 }
 
 async function plan(request: string) {
-  const r = await chat({
+  const r = await chatJson({
     messages: [
       {
         role: 'system',
@@ -55,7 +55,7 @@ async function plan(request: string) {
 
 async function write(request: string, sources: string, tz: string) {
   const now = new Intl.DateTimeFormat('en-GB', { timeZone: tz, dateStyle: 'full' }).format(new Date())
-  const r = await chat({
+  const r = await chatJson({
     messages: [
       {
         role: 'system',

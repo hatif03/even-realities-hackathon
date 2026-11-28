@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto'
 import type { Db } from './db.ts'
 import type { Desk } from './desk.ts'
 import { getSetting, putSetting } from './secrets.ts'
+import { transcribeFile } from './ears.ts'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -21,6 +22,7 @@ export function startBot(db: Db, desk: Desk) {
   const linkTokens = new Map<string, number>() // one-time /start tokens → expiry
   const messages = new Map<string, number>() // cardId → popup message id
   const chat = () => getSetting(db, 'tg.chat')
+  let handler: ((text: string) => Promise<{ text: string; source: string }>) | null = null
 
   function linkUrl(): string {
     const t = randomBytes(12).toString('base64url')
@@ -61,6 +63,24 @@ export function startBot(db: Db, desk: Desk) {
       }
       if (String(msg.chat.id) !== chat()) return api('sendMessage', { chat_id: msg.chat.id, text: 'This Kept bot is private.' })
       return api('sendMessage', { chat_id: msg.chat.id, text: 'Kept is linked to this chat.' })
+    }
+    // Chat with Kept: any text (or a voice note) in the linked chat is a request, the same as Ask on the lens.
+    if (msg && !msg.text?.startsWith('/') && (msg.text || msg.voice)) {
+      if (String(msg.chat.id) !== chat()) return api('sendMessage', { chat_id: msg.chat.id, text: 'This Kept bot is private.' })
+      if (!handler) return
+      void api('sendChatAction', { chat_id: chat(), action: 'typing' }).catch(() => {})
+      let text = String(msg.text ?? '')
+      if (msg.voice) {
+        const key = process.env.DEEPGRAM_API_KEY
+        if (!key) return api('sendMessage', { chat_id: chat(), text: 'Voice notes need speech-to-text (DEEPGRAM_API_KEY).' })
+        const f = await api('getFile', { file_id: msg.voice.file_id })
+        const audio = new Uint8Array(await (await fetch(`https://api.telegram.org/file/bot${token}/${f.file_path}`, { signal: AbortSignal.timeout(30_000) })).arrayBuffer())
+        text = await transcribeFile(key, audio, msg.voice.mime_type ?? 'audio/ogg')
+        if (!text) return api('sendMessage', { chat_id: chat(), text: "I couldn't make out that voice note." })
+      }
+      const r = await handler(text).catch((err) => ({ text: `That failed: ${(err as Error).message}`, source: '' }))
+      const heard = msg.voice ? `<i>Heard: ${esc(text)}</i>\n\n` : ''
+      return api('sendMessage', { chat_id: chat(), text: `${heard}${esc(r.text)}${r.source ? `\n<i>${esc(r.source)}</i>` : ''}`, parse_mode: 'HTML' })
     }
     const cb = u.callback_query
     if (cb) {
@@ -118,7 +138,7 @@ export function startBot(db: Db, desk: Desk) {
     await api('sendMessage', { chat_id: c, text, parse_mode: 'HTML', ...(keyboard.length ? { reply_markup: { inline_keyboard: keyboard } } : {}) })
   }
 
-  return { linkUrl, popup, settle, notify, linked: () => Boolean(chat()), stop: () => (running = false) }
+  return { linkUrl, popup, settle, notify, onText: (fn: typeof handler) => void (handler = fn), linked: () => Boolean(chat()), stop: () => (running = false) }
 }
 
 export type Bot = NonNullable<ReturnType<typeof startBot>>
