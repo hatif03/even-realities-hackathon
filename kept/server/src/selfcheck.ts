@@ -417,7 +417,7 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   assert.deepEqual(fyi.card.actions.map((a) => a.id), ['ok', 'drop'])
   const mail = { id: 'm1', threadId: 't1', from: 'Dana Ruiz <dana@acme.example>', replyTo: 'Dana Ruiz <dana@acme.example>', subject: 'DPA template', messageId: '<abc@mail>', snippet: 'Can you send the DPA?', when: 0 }
   const m = mailCard(mail, { gist: 'Needs the DPA template', draft: 'Attaching it today.' }, 1, 3)
-  assert.equal(m.card.head, 'INBOX 1/3 · Dana Ruiz')
+  assert.equal(m.card.head, 'INBOX · Dana Ruiz')
   assert.deepEqual(m.card.actions.map((a) => a.id), ['send', 'edit', 'archive', 'later'])
   const p = m.approval?.payload as { to: string; subject: string; threadId: string; inReplyTo: string }
   assert.deepEqual([m.approval?.kind, p.to, p.subject, p.threadId, p.inReplyTo], ['gmail.send', 'dana@acme.example', 'Re: DPA template', 't1', '<abc@mail>'])

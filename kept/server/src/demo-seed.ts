@@ -18,8 +18,8 @@ const MAILS: [string, string, string][] = [
   ['Sam Okafor <sam@acme.example>', 'Data room is open', "As promised, the data room is open now. No action needed; I'll walk you through it on Thursday."],
 ]
 
-async function demoMailIds() {
-  const r = (await gfetch(db, `${GMAIL}?maxResults=20&q=${encodeURIComponent('from:acme.example')}`)) as { messages?: { id: string }[] }
+async function demoMailIds(q = 'from:acme.example') {
+  const r = (await gfetch(db, `${GMAIL}?maxResults=20&q=${encodeURIComponent(q)}`)) as { messages?: { id: string }[] }
   return (r.messages ?? []).map((m) => m.id)
 }
 async function demoEventIds() {
@@ -29,15 +29,17 @@ async function demoEventIds() {
 }
 
 if (arg('clean')) {
-  for (const id of await demoMailIds()) await gfetch(db, `${GMAIL}/${id}`, { method: 'DELETE' })
+  for (const id of await demoMailIds()) await gfetch(db, `${GMAIL}/${id}/trash`, { method: 'POST' }) // trash: gmail.modify can't delete
   for (const id of await demoEventIds()) await gfetch(db, `${EVENTS}/${id}?sendUpdates=none`, { method: 'DELETE' })
   console.log('Removed the demo emails and meetings.')
   process.exit(0)
 }
 
-// Emails: inserted (as if received), unread, in Primary. Skipped if they are already there.
-if ((await demoMailIds()).length) console.log('Demo emails already in the inbox.')
+// Emails: inserted (as if received), unread, in Primary. Skipped if all are still there unread; otherwise
+// the old set goes to the trash and a fresh one is inserted (a scenario run archives some).
+if ((await demoMailIds('from:acme.example in:inbox is:unread')).length === MAILS.length) console.log('Demo emails already in the inbox.')
 else {
+  for (const id of await demoMailIds()) await gfetch(db, `${GMAIL}/${id}/trash`, { method: 'POST' })
   const me = googleEmail(db)!
   for (const [i, [from, subject, body]] of MAILS.entries()) {
     const date = new Date(Date.now() - (MAILS.length - i) * 7 * 60_000).toUTCString()

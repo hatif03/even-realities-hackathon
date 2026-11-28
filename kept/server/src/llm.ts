@@ -31,6 +31,9 @@ export async function chat(req: ChatRequest, attempts = 3): Promise<ChatResult> 
     max_tokens: req.maxTokens ?? 1024,
     ...(req.schema ? { response_format: { type: 'json_schema', json_schema: { name: req.schema.name, strict: true, schema: req.schema.schema } } } : {}),
     ...(req.tools ? { tools: req.tools, tool_choice: 'auto' } : {}),
+    // K2 otherwise writes its reasoning into the answer itself, spending the token budget before the JSON.
+    // With this flag the reasoning moves to its own field and `content` is just the answer (~2x faster).
+    ...(model.startsWith('IFM/') ? { chat_template_kwargs: { thinking: false } } : {}),
   }
   const started = Date.now()
   for (let i = 1; ; i++) {

@@ -5,6 +5,8 @@
 // that would message someone is dropped.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { notionApi, projectsDb } from './notion.ts'
+import { openDb } from './db.ts'
 
 const SERVER = process.env.KEPT_SERVER ?? 'http://localhost:8787'
 const SIM = process.env.KEPT_SIM ?? 'http://localhost:9898'
@@ -171,6 +173,59 @@ async function main() {
     const v = await until('the draft changes', async () => { const v = await lens(); return v?.id === id && v.detail !== before ? v : null }, 60_000)
     await shot('08-edited')
     return `now: ${v.detail.split('\n').slice(1).join(' ')}`
+  })
+
+  await scenario('Ask from your own notes → answer cites the Notion page', async () => {
+    await dev('POST', '/dev/ask', { question: 'What is blocking the recording consent review?' })
+    const v = await until('an answer', async () => { const v = await lens(); return v?.type === 'answer' && v.answer !== 'Thinking…' ? v : null }, 60_000)
+    await shot('07b-notion-answer')
+    if (!/Notion/.test(v.source)) throw new Error(`answered without Notion: ${v.answer} · ${v.source}`)
+    return `"${v.answer}" · ${v.source}`
+  })
+
+  await scenario('Incoming Telegram message → card with a drafted reply', async () => {
+    const t = Date.now()
+    await dev('POST', '/dev/incoming', { chatId: 'me', chatTitle: 'Saved Messages', from: 'Priya', text: 'Can you share the pilot plan before standup tomorrow? Want to walk the team through it.' })
+    const v = await until('reply card', () => newestCard(t, 'reply'), 60_000)
+    await shot('08b-telegram-reply')
+    if (!v.actions.some((a: { id: string }) => a.id === 'send')) throw new Error(`no drafted reply: ${v.detail}`)
+    return `${v.head} · ${v.detail.split('\n').join(' ')}`
+  })
+
+  await scenario('"Clear my inbox" → one card per email → Archive', async () => {
+    await dev('POST', '/dev/ask', { question: 'Clear my inbox' })
+    const a = await until('inbox answer', async () => { const v = await lens(); return v?.type === 'answer' && v.source?.startsWith('GMAIL') ? v : null }, 90_000)
+    await shot('08c-inbox-answer')
+    await press('Got it')
+    const first = await until('first inbox card', async () => { const v = await lens(); return v?.type === 'card' && v.head.startsWith('INBOX') ? v : null }, 15_000)
+    await shot('08d-inbox-card')
+    await press('Archive')
+    await until('archived', async () => (await deskCard(first.id))?.status === 'done', 15_000)
+    const next = await until('next card', async () => { const v = await lens(); return v?.type === 'card' && v.id !== first.id ? v : null }, 15_000)
+    await shot('08e-inbox-next')
+    return `${a.answer} · archived "${first.action}" · next: ${next.head}`
+  })
+
+  await scenario('"Add a task" → Notion row after one tap', async () => {
+    await dev('POST', '/dev/ask', { question: 'Add a task: Kept test task, send Dana the DPA template by Wednesday' })
+    await until('task answer', async () => { const v = await lens(); return v?.type === 'answer' && v.source?.startsWith('NOTION') ? v : null }, 60_000)
+    await press('Got it')
+    const c = await until('task card', async () => { const v = await lens(); return v?.type === 'card' && v.head.startsWith('ADD TASK') ? v : null }, 15_000)
+    await shot('08f-task-card')
+    await press('Add')
+    await until('added', async () => ((await deskCard(c.id))?.approval === 'sent' ? true : null), 20_000)
+    // Read the database itself (Notion's search index lags new rows by seconds).
+    const dbId = await projectsDb(openDb(process.env.DATABASE_PATH ?? './data/kept.db'))
+    const rows = (await notionApi(`databases/${dbId}/query`, { filter: { property: 'Name', title: { equals: c.action } } })).results as { id: string }[]
+    if (!rows.length) throw new Error('no row in Notion')
+    for (const r of rows) await notionApi(`pages/${r.id}`, { archived: true }, 'PATCH') // a test: leave the board as it was
+    return `"${c.action}" → Notion row created (then archived)`
+  })
+
+  await scenario('Chat with @KeptBot (glasses off): a question about your projects', async () => {
+    const r = await dev('POST', '/dev/bot', { text: 'Who owns the ring gesture QA and is it blocked?' })
+    if (!r.text || /couldn't/i.test(r.text)) throw new Error(r.text)
+    return `"${r.text}" · ${r.source}`
   })
 
   let jobId = ''

@@ -133,7 +133,7 @@ export function createTgUser(db: Db) {
   async function history(chatId: string, limit = 6) {
     if (!client) return []
     const msgs = await client.getMessages(chatId, { limit })
-    return Promise.all(msgs.reverse().filter((m) => m.message).map(async (m) => ({ who: nameOf(await m.getSender().catch(() => undefined)), text: m.message.slice(0, 400), out: Boolean(m.out) })))
+    return Promise.all(msgs.reverse().filter((m) => m.message).map(async (m) => ({ who: nameOf(await m.getSender().catch(() => undefined)), text: m.message.slice(0, 400), out: Boolean(m.out), when: m.date * 1000 })))
   }
 
   // Only the executor calls this, with an approved payload.

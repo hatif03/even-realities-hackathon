@@ -1,26 +1,31 @@
 # Kept: end-to-end scenario run
 
-Run 2026-11-28 21:27 UTC against the live stack: the Kept server, the Even Hub simulator (real taps through its automation API) and the real services (Deepgram is bypassed: speech is injected as text). **17/17 passed.** Re-run with `npm run scenarios` in `kept/server`.
+Run 2026-11-28 22:02 UTC against the live stack: the Kept server, the Even Hub simulator (real taps through its automation API) and the real services (Deepgram is bypassed: speech is injected as text). **21/22 passed.** Re-run with `npm run scenarios` in `kept/server`.
 
 | # | Scenario | Result | Time | What the lens showed |
 | --- | --- | --- | --- | --- |
-| 1 | Pair and connect | pass | 0.7 s | lens on ambient |
-| 2 | Approve a send: card → Send → 5 s undo → SENT, exactly once | pass | 8.3 s | card done, approval sent |
-| 3 | Undo inside the 5 s window, then Drop | pass | 4.9 s | nothing sent; card dropped |
-| 4 | Speech → promise detected → card (then dropped) | pass | 3.6 s | promise: "Send pilot plan and one-pager" (YOU SAID · 2026-12-04) |
-| 5 | Scheduling request → calendar check → schedule card (then dropped) | pass | 5.6 s | "Mon 15:00 is free" ·  |
-| 6 | Ask a question → answer with its source | pass | 8.6 s | "Your calendar is clear for the next two weeks." · Calendar · next 14 days |
-| 7 | Edit a draft by voice | pass | 2.1 s | now: "Hi Sam, as discussed in our meeting earlier today I am attaching the deck for your review." "Hi Sam, attaching the deck as discussed. I'll call Thursday." |
-| 8 | Ask for work → background job starts → keep going | pass | 4.3 s | JOB · Notion Business Model |
-| 9 | "How is that going?" → live job status | pass | 1.7 s | "Notion Business Model: Planning" |
-| 10 | Job finishes → DONE card + Doc in Drive /Kept | pass | 39.7 s | 4 steps · doc saved · "Notion earns via SaaS subscriptions, likely" |
-| 11 | "Stop that" → background job cancelled | pass | 1.7 s | "Stopped: Memo: note apps." |
-| 12 | "Brief me on my next meeting" → brief panel | pass | 2.1 s | BRIEF · nothing in the next 24 h / No meetings ahead / Say "brief me on…" / with a name for / a person brief / Calendar |
-| 13 | "How are my projects doing?" → status panel | pass | 3.0 s | STATUS · no Projects database / Nothing shared yet / Share a Projects / database with the / Kept integration / Notion |
-| 14 | Routine by voice: "every Friday at 4 pm, draft my weekly update" | pass | 2.1 s | "Fri at 4 pm: Weekly update. Each run lands as a card and a Doc. Turn it off on the dashboard." · stored as Fri 16:00 |
-| 15 | Brief arrives ~10 min before a meeting → Show brief → panel | pass | 7.0 s | card "BRIEF · 03:06 Kept test · pilot review · In 9 min" → NEXT · 03:06 Kept test · pilot review · in 9 min |
-| 16 | Ambient: Quiet while people talk | pass | 0.8 s | mode ears, 0 waiting, 0 jobs |
-| 17 | Ambient: Glance once the room goes quiet | pass | 20.1 s | no event soon |
+| 1 | Pair and connect | pass | 0.8 s | lens on ambient |
+| 2 | Approve a send: card → Send → 5 s undo → SENT, exactly once | pass | 8.0 s | card done, approval sent |
+| 3 | Undo inside the 5 s window, then Drop | pass | 4.5 s | nothing sent; card dropped |
+| 4 | Speech → promise detected → card (then dropped) | pass | 6.8 s | promise: "Send pilot plan and one-pager by Friday" (YOU SAID) |
+| 5 | Scheduling request → calendar check → schedule card (then dropped) | pass | 2.7 s | "Mon 15:00 is free" ·  |
+| 6 | Ask a question → answer with its source | pass | 2.7 s | "Next meeting: Sun 29 Nov, 04:13, Acme pilot with Sam Okafor." · Acme pilot · Sam Okafor · Calendar · 29 Nov |
+| 7 | Edit a draft by voice | pass | 1.4 s | now: "Hi Sam, as discussed in our meeting earlier today I am attaching the deck for your review." "Hi Sam, attaching the deck we discussed for your review. I'll call you on Thursday." |
+| 8 | Ask from your own notes → answer cites the Notion page | pass | 6.6 s | "Blocked: needs the DPA template from Acme." · Recording consent review · Notion · 29 Nov |
+| 9 | Incoming Telegram message → card with a drafted reply | pass | 1.6 s | TELEGRAM · Priya · Reply → Saved Messages "Happy to share it—I'll send the pilot plan before standup tomorrow." |
+| 10 | "Clear my inbox" → one card per email → Archive | pass | 17.1 s | 3 unread emails need you. One card each: reply, archive or later. · archived "Data room is open" · next: INBOX 2/3 · Priya Shah |
+| 11 | "Add a task" → Notion row after one tap | **FAIL** | 14.8 s | no row in Notion |
+| 12 | Chat with @KeptBot (glasses off): a question about your projects | pass | 7.1 s | "Sam owns it; yes, blocked." · Ring gesture QA on G2 · Notion · 29 Nov |
+| 13 | Ask for work → background job starts → keep going | pass | 3.9 s | JOB · Notion business model |
+| 14 | "How is that going?" → live job status | pass | 3.0 s | "Notion business model: Writing" |
+| 15 | Job finishes → DONE card + Doc in Drive /Kept | pass | 35.0 s | 4 steps · doc saved · "Notion earns via subscription seats plus AI add-ons." |
+| 16 | "Stop that" → background job cancelled | pass | 2.7 s | "Stopped: Memo: note apps." |
+| 17 | "Brief me on my next meeting" → brief panel | pass | 8.8 s | NEXT · 04:13 Acme pilot · Sam Okafor · in 42 min / Sam Okafor / Last: Telegram · Sun / Notion: Acme pilot — meeting notes / Agenda: pilot scope (20 reps), recording consent, data room. / Calendar · Telegram · Gmail · Notion |
+| 18 | "How are my projects doing?" → status panel | pass | 4.9 s | STATUS · Projects · 8 items / 2 BLOCKED / 2 IN PROGRESS / 2 NOT STARTED / 2 DONE / ! Sam: Ring gesture QA on G2 / ! Dana: Recording consent review / Due Mon · You: / Investor update — November / Notion · Projects · 03:31 |
+| 19 | Routine by voice: "every Friday at 4 pm, draft my weekly update" | pass | 1.7 s | "Fri at 4 pm: Weekly update. Each run lands as a card and a Doc. Turn it off on the dashboard." · stored as Fri 16:00 |
+| 20 | Brief arrives ~10 min before a meeting → Show brief → panel | pass | 8.6 s | card "BRIEF · 03:40 Kept test · pilot review · In 9 min" → NEXT · 03:40 Kept test · pilot review · in 9 min |
+| 21 | Ambient: Quiet while people talk | pass | 0.8 s | mode ears, 0 waiting, 0 jobs |
+| 22 | Ambient: Glance once the room goes quiet | pass | 20.0 s | no event soon |
 
 ## Screens
 
@@ -55,6 +60,30 @@ Run 2026-11-28 21:27 UTC against the live stack: the Kept server, the Even Hub s
 **Edit a draft by voice**: `08-edited`
 
 ![08-edited](scenarios/08-edited.png)
+
+**Ask from your own notes → answer cites the Notion page**: `07b-notion-answer`
+
+![07b-notion-answer](scenarios/07b-notion-answer.png)
+
+**Incoming Telegram message → card with a drafted reply**: `08b-telegram-reply`
+
+![08b-telegram-reply](scenarios/08b-telegram-reply.png)
+
+**"Clear my inbox" → one card per email → Archive**: `08c-inbox-answer`
+
+![08c-inbox-answer](scenarios/08c-inbox-answer.png)
+
+**"Clear my inbox" → one card per email → Archive**: `08d-inbox-card`
+
+![08d-inbox-card](scenarios/08d-inbox-card.png)
+
+**"Clear my inbox" → one card per email → Archive**: `08e-inbox-next`
+
+![08e-inbox-next](scenarios/08e-inbox-next.png)
+
+**"Add a task" → Notion row after one tap**: `08f-task-card`
+
+![08f-task-card](scenarios/08f-task-card.png)
 
 **Ask for work → background job starts → keep going**: `09-job-started`
 

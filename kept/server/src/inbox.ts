@@ -73,7 +73,7 @@ export function mailCard(m: Mail, r: { gist: string; draft: string }, i: number,
   return {
     card: {
       kind: 'reply',
-      head: `INBOX ${i}/${n} · ${who}`,
+      head: `INBOX · ${who}`, // the lens adds the desk position (1/3)
       action: m.subject.slice(0, 70),
       detail: r.draft ? `${r.gist}\nReply → "${r.draft}"` : r.gist,
       actions: [...(r.draft ? [{ id: 'send', label: 'Send reply' }, EDIT] : []), { id: 'archive', label: 'Archive' }, LATER],

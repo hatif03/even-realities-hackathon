@@ -44,7 +44,7 @@ type Ev = { id: string; title: string; start: number; attendees: { name: string;
 export async function nextEvent(db: Db, withinMs = 24 * 3600_000): Promise<Ev | null> {
   const q = new URLSearchParams({ timeMin: new Date().toISOString(), timeMax: new Date(Date.now() + withinMs).toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '5' })
   const r = (await gfetch(db, `https://www.googleapis.com/calendar/v3/calendars/primary/events?${q}`)) as { items: any[] }
-  const e = r.items.find((x) => x.start?.dateTime && x.status !== 'cancelled')
+  const e = r.items.find((x) => x.start?.dateTime && x.status !== 'cancelled' && Date.parse(x.start.dateTime) > Date.now() - 2 * 60_000) // not one already under way
   if (!e) return null
   const me = (googleEmail(db) ?? '').toLowerCase()
   return {
@@ -73,17 +73,17 @@ export async function briefPanel(db: Db, deps: { tz: string; tg: TgUser | null; 
   const who = ev.attendees[0]
   const domain = ev.attendees.map((a) => domainOf(a.email)).find(Boolean) ?? ''
   const soft = <T>(p: Promise<T>, fallback: T) => p.catch((err) => (console.warn('[brief] source failed:', (err as Error).message), fallback))
-  const firstName = who?.name.split(' ')[0] ?? ''
   const [company, tg, mail, notes] = await Promise.all([
     domain ? soft(companyFacts(db, domain), null) : Promise.resolve(null),
-    firstName && deps.tg?.connected() ? soft(deps.tg.search(firstName, 5), []) : Promise.resolve([]),
+    // The thread WITH this person (their one chat, if any), not every message that mentions their name.
+    who && deps.tg?.connected() ? soft(deps.tg.resolve(who.name).then((p) => (p ? deps.tg!.history(p.id, 5) : [])), []) : Promise.resolve([]),
     who ? soft(gmailSearch(db, `from:${who.email} OR to:${who.email}`), []) : Promise.resolve([]),
     notionConfigured() ? soft(notionGather(ev.title.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter((w) => w.length > 2).slice(0, 3).join(' '), 1), []) : Promise.resolve([]),
   ])
   const sources = ['Calendar', ...(company ? ['Crustdata'] : []), ...(tg.length ? ['Telegram'] : []), ...(mail.length ? ['Gmail'] : []), ...(notes.length ? ['Notion'] : [])]
   const fallback: Panel = {
     head,
-    left: [who ? `${who.name}${ev.attendees.length > 1 ? ` +${ev.attendees.length - 1}` : ''}` : 'No other attendees', ...(domain ? [domain] : []), ...(tg[0] ? [`Last: Telegram · ${dayShort(tg[0].when, deps.tz)}`] : [])],
+    left: [who ? `${who.name}${ev.attendees.length > 1 ? ` +${ev.attendees.length - 1}` : ''}` : 'No other attendees', ...(domain ? [domain] : []), ...(tg.length ? [`Last: Telegram · ${dayShort(tg[tg.length - 1].when, deps.tz)}`] : [])],
     right: [...deps.openItems.slice(0, 2), ...(notes[0] ? [`Notion: ${notes[0].title}`] : []), ...(ev.description ? [ev.description.split('\n')[0]] : [])],
     foot: sources.join(' · '),
   }
