@@ -79,7 +79,7 @@ The design rules stay the same: one firmware font, brightness tiers, at most 8 t
 ### 5. The dashboard
 
 - **An Integrations panel:** each service shows its live status (from the self-test), with Connect / Disconnect.
-- **Slack and Notion tokens are pasted in the dashboard,** stored encrypted, and never kept in `.env`.
+- **The Notion token is pasted in the dashboard,** stored encrypted, and never kept in `.env`.
 - **A "Run self-test" button.**
 - **A Jobs list:** running, done, and failed with the reason.
 
@@ -107,8 +107,8 @@ The design rules stay the same: one firmware font, brightness tiers, at most 8 t
 
 ## Needed from you
 
-1. **Slack user token** (steps in the chat reply).
-2. **Notion integration secret,** plus sharing one "Projects" database and a few pages with it.
-3. **Demo content:** a Slack channel with a few realistic messages, and a Notion Projects database (Name, Status, Owner).
-4. **OK to push** each commit to the public repo as I go.
+1. ~~Slack~~: moved to [future.md](future.md).
+2. **Notion:** the token works (29 Nov). Share a "Projects" database and a few pages with the **Kept** integration (••• → Connections).
+3. **Demo content:** a Notion Projects database (Name, Status, Owner) with a few rows Blocked.
+4. ~~OK to push~~: granted 29 Nov.
 5. **Re-consent Google on the morning of 3 Dec.** Testing-mode tokens expire 7 days after consent (2 Dec at 20:08).
