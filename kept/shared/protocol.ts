@@ -29,7 +29,12 @@ export type DeskView = { type: 'desk'; head: string; items: Action[] }
 export type NoticeView = { type: 'notice'; text: string; hero?: string }
 // Ask: the wearer's question, the answer (or "Thinking…"), its source, and what to do next.
 export type AnswerView = { type: 'answer'; id: string; question: string; answer: string; source: string; actions: Action[] }
-export type View = AmbientView | CardView | UndoView | DeskView | NoticeView | AnswerView
+// Panel: a dense two-column read (Brief, Status). Left = the headline facts, right = the detail.
+export type PanelView = { type: 'panel'; id: string; head: string; left: string[]; right: string[]; foot: string; actions: Action[] }
+export type View = AmbientView | CardView | UndoView | DeskView | NoticeView | AnswerView | PanelView
+
+// Contextual menu item ids, shared so the server can act on Brief and Status.
+export const MENU = { wrap: 1, ask: 2, desk: 3, mode: 4, pause: 5, brief: 6, status: 7 } as const
 
 export type ClientMsg =
   | { t: 'hello'; mode: Mode; launch: string; sdk: string; tz: string }

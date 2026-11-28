@@ -1,5 +1,7 @@
 import type { WebSocket } from 'ws'
-import type { AnswerView, ClientMsg, Mode, ServerMsg, View } from '../../shared/protocol.ts'
+import type { AnswerView, ClientMsg, Mode, PanelView, ServerMsg, View } from '../../shared/protocol.ts'
+import { MENU } from '../../shared/protocol.ts'
+import { briefPanel, statusPanel } from './panels.ts'
 import { randomUUID } from 'node:crypto'
 import { ask, rewriteDraft } from './ask.ts'
 import { FRAME } from '../../shared/protocol.ts'
@@ -20,6 +22,7 @@ export type Session = {
   inject(text: string, role?: Role): void
   ask(question: string): Promise<void>
   edit(cardId: string, instruction: string): Promise<void>
+  panel(kind: 'brief' | 'status'): Promise<void>
   show(view: View): void
 }
 
@@ -37,7 +40,7 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
   let tz = process.env.KEPT_TZ || 'UTC' // replaced by the glasses' zone on hello
   let view: View = desk.view()
   let deskView: View = view
-  let overlay: AnswerView | null = null // an Ask answer stays up until dismissed; Desk updates wait behind it
+  let overlay: AnswerView | PanelView | null = null // an Ask answer stays up until dismissed; Desk updates wait behind it
   const send = (m: ServerMsg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m))
   // Desk views are per user; the ambient mode is this device's.
   const present = (v: View) => send({ t: 'view', view: (view = v.type === 'ambient' ? { ...v, mode } : v) })
@@ -45,7 +48,7 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
     deskView = v
     if (!overlay) present(v)
   }
-  const showOverlay = (o: AnswerView) => present((overlay = o))
+  const showOverlay = (o: AnswerView | PanelView) => present((overlay = o))
   function clearOverlay() {
     overlay = null
     present(deskView)
@@ -58,18 +61,47 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
     showOverlay({ ...base, answer: 'Thinking…', source: question.slice(0, 60), actions: [{ id: 'cancel', label: 'Cancel' }] })
     try {
       const a = await ask(question, { db, tz, google: Boolean(googleEmail(db)), telegram: tg?.connected() ? tg.search : null })
-      if (a.job && extra.jobs) {
-        // A task, not a question: it runs in the background and a card arrives when it's done.
-        extra.jobs.enqueue('task', a.job.title, { request: question })
-        console.log(`[ask] started job: ${a.job.title}`)
-        if (overlay?.id === id) showOverlay({ ...base, answer: "Started. Keep going — I'll put a card up when it's done.", source: `JOB · ${a.job.title}`, actions: [{ id: 'done', label: 'Got it' }] })
-        return
+      if (overlay?.id !== id) return // cancelled while thinking
+      const say = (answer: string, source = '') => void showOverlay({ ...base, answer, source, actions: [{ id: 'done', label: 'Got it' }] })
+      const jobs = extra.jobs
+      if (a.intent === 'task' && jobs) {
+        // Work, not a question: it runs in the background and a card arrives when it's done.
+        jobs.enqueue('task', a.title ?? 'Task', { request: question })
+        console.log(`[ask] started job: ${a.title}`)
+        return say("Started. Keep going — I'll put a card up when it's done.", `JOB · ${a.title}`)
+      }
+      if (a.intent === 'brief') return void runPanel('brief')
+      if (a.intent === 'status') return void runPanel('status')
+      if (a.intent === 'jobs' || a.intent === 'stop') {
+        const live = (jobs?.list(10) ?? []).filter((j) => ['queued', 'running', 'needs_input'].includes(j.status))
+        if (!live.length) return say('Nothing is running in the background.', 'JOBS')
+        if (a.intent === 'stop') {
+          jobs!.cancel(live[0].id)
+          return say(`Stopped: ${live[0].title}.`, 'JOBS')
+        }
+        const line = live.map((j) => `${j.title}: ${j.status === 'needs_input' ? 'needs your answer' : j.progress || `${j.steps} steps done`}`).join(' · ')
+        return say(line, `JOBS · ${live.length} running`)
       }
       console.log(`[ask] ${a.snippets} items · ${a.source || 'no source'}`)
       if (overlay?.id === id) showOverlay({ ...base, answer: a.answer, source: a.source, actions: [{ id: 'done', label: 'Done' }] })
     } catch (err) {
       console.warn('[ask] failed:', (err as Error).message)
       if (overlay?.id === id) showOverlay({ ...base, answer: "Couldn't answer that right now.", source: '', actions: [{ id: 'done', label: 'Done' }] })
+    }
+  }
+
+  // Brief / Status panels: "Preparing…" at once, then the dense two-column read.
+  async function runPanel(kind: 'brief' | 'status') {
+    const id = randomUUID()
+    const actions = [{ id: 'done', label: 'Got it' }]
+    showOverlay({ type: 'panel', id, head: kind === 'brief' ? 'BRIEF · preparing…' : 'STATUS · reading Notion…', left: [], right: [], foot: '', actions })
+    try {
+      const openItems = desk.list().filter((c) => c.status === 'pending' || c.status === 'held').map((c) => c.action)
+      const p = kind === 'brief' ? await briefPanel(db, { tz, tg: tg ?? null, openItems }) : await statusPanel(db, tz)
+      if (overlay?.id === id) showOverlay({ type: 'panel', id, ...p, actions })
+    } catch (err) {
+      console.warn(`[${kind}] failed:`, (err as Error).message)
+      if (overlay?.id === id) showOverlay({ type: 'panel', id, head: `${kind.toUpperCase()} · unavailable right now`, left: ['Try again shortly'], right: [], foot: '', actions })
     }
   }
 
@@ -213,6 +245,8 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
         void detectNow(true)
         break
       case 'input':
+        if (msg.kind === 'menu' && msg.itemId === MENU.brief) void runPanel('brief')
+        if (msg.kind === 'menu' && msg.itemId === MENU.status) void runPanel('status')
         console.log(`[input] ${msg.kind} on ${msg.layout} from source ${msg.source}`)
         break
       case 'ptt':
@@ -233,5 +267,5 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
   })
   ws.on('close', () => stt?.close())
 
-  return { deviceId: device.id, mode: () => mode, inject: onUtterance, show, ask: runAsk, edit: runEdit }
+  return { deviceId: device.id, mode: () => mode, inject: onUtterance, show, ask: runAsk, edit: runEdit, panel: runPanel }
 }

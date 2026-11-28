@@ -61,6 +61,8 @@ function status(view: View, paired: boolean, pairing: boolean): string {
       return view.text
     case 'answer':
       return `Asked: ${view.question}`
+    case 'panel':
+      return view.head
   }
 }
 

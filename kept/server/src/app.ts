@@ -202,6 +202,16 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
         const { card, approval } = await readJson(req)
         return json(200, { id: desk.add(card, approval) })
       }
+      if (route === 'POST /dev/panel' && dev) {
+        const { kind } = await readJson(req)
+        for (const s of sessions) void s.panel(kind === 'status' ? 'status' : 'brief')
+        return json(200, { delivered: sessions.size })
+      }
+      if (route === 'POST /dev/pair' && dev) {
+        // Scenario runner: confirm the newest code the lens is showing, as a person would on /pair.
+        const row = db.prepare('SELECT code FROM pairings WHERE used = 0 AND expires_at > ? ORDER BY expires_at DESC LIMIT 1').get(Date.now()) as { code: string } | undefined
+        return json(200, { result: row ? confirmPairing(db, row.code) : 'none' })
+      }
       if (route === 'POST /dev/view' && dev) {
         const { view } = await readJson(req)
         sessions.forEach((s) => s.show(view))

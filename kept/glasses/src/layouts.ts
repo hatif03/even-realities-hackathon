@@ -1,7 +1,8 @@
 // Screens as data (PRD §5.3; design: docs/hackathon/design/kept-ui.md). The renderer diffs two pages:
 // same shape → text upgrades / image repaints, new shape → rebuildPageContainer. No bridge, no DOM here.
 import { ImageContainerProperty, ListContainerProperty, ListItemContainerProperty, MenuContainerProperty, MenuItemProperty, TextContainerProperty } from '@evenrealities/even_hub_sdk'
-import type { AmbientView, AnswerView, CardView, DeskView, Mode, NoticeView, UndoView } from '../../shared/protocol.ts'
+import type { AmbientView, AnswerView, CardView, DeskView, Mode, NoticeView, PanelView, UndoView } from '../../shared/protocol.ts'
+import { MENU } from '../../shared/protocol.ts'
 import { capBytes, fit, fitOne, width, H, INNER, PAD, W } from './fit.ts'
 
 // ── Tokens ─────────────────────────────────────────────────────────────────────
@@ -40,7 +41,7 @@ export type ImagePart = { kind: 'image'; id: number; name: string; x: number; y:
 export type Part = TextPart | ListPart | ImagePart
 export type Page = { layout: string; parts: Part[]; menu?: { id: number; name: string }[] }
 
-export const MENU = { wrap: 1, ask: 2, desk: 3, mode: 4, pause: 5 } as const
+export { MENU }
 
 const MODE_DOT: Record<Mode, string> = { ears: '●', mark: '○', paused: '‖' }
 const MODE_NAME: Record<Mode, string> = { ears: 'EARS ON', mark: 'MARK ONLY', paused: 'PAUSED' }
@@ -51,6 +52,8 @@ function menu(mode: Mode) {
   return [
     { id: MENU.wrap, name: 'Wrap up' },
     { id: MENU.ask, name: 'Ask' },
+    { id: MENU.brief, name: 'Brief' },
+    { id: MENU.status, name: 'Status' },
     { id: MENU.desk, name: 'Desk' },
     { id: MENU.mode, name: mode === 'mark' ? 'Ears on' : 'Mark only' },
     { id: MENU.pause, name: mode === 'paused' ? 'Resume' : 'Pause 10 min' },
@@ -175,6 +178,24 @@ export function answerPage(v: AnswerView, mode: Mode): Page {
       text(2, 'answer', RAIL, 89, 3, fit(v.answer, 3), TONE.loud),
       text(3, 'source', 125, RAIL, 2, fitOne(v.source), TONE.body),
       actions(162, v.actions.map((a) => a.label)),
+    ],
+    menu: menu(mode),
+  }
+}
+
+// Panel (Brief, Status): the densest screen. Two columns of one-line facts, four rows each, under a
+// quiet header; the left column is the headline (loud), the right the detail (body); one source line.
+const COL = (W - M) / 2
+export function panelPage(v: PanelView, mode: Mode): Page {
+  const col = (lines: string[]) => lines.slice(0, 4).map((l) => fitOne(l, COL - 2 * PAD)).join('\n')
+  return {
+    layout: `panel:${v.id}`,
+    parts: [
+      text(1, 'head', 0, RAIL, 4, fitOne(v.head), TONE.quiet),
+      text(2, 'left', RAIL, 116, 3, col(v.left), TONE.loud, 0, COL),
+      text(3, 'right', RAIL, 116, 2, col(v.right), TONE.body, COL + M, COL),
+      text(5, 'foot', 152, RAIL, 5, fitOne(v.foot), TONE.faint),
+      actions(190, v.actions.map((a) => a.label)),
     ],
     menu: menu(mode),
   }

@@ -3,9 +3,9 @@
 const VERSION = '2022-06-28'
 export const notionConfigured = () => Boolean(process.env.NOTION_TOKEN)
 
-async function n(path: string, body?: object): Promise<any> {
+export async function notionApi(path: string, body?: object, method?: string): Promise<any> {
   const res = await fetch(`https://api.notion.com/v1/${path}`, {
-    method: body ? 'POST' : 'GET',
+    method: method ?? (body ? 'POST' : 'GET'),
     headers: { authorization: `Bearer ${process.env.NOTION_TOKEN}`, 'Notion-Version': VERSION, 'content-type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(15_000),
@@ -22,13 +22,13 @@ const titleOf = (r: any) =>
 export type NotionHit = { id: string; object: 'page' | 'database'; title: string; url: string; edited: number }
 
 export async function notionSearch(query: string, limit = 5): Promise<NotionHit[]> {
-  const r = await n('search', { query, page_size: limit, sort: { direction: 'descending', timestamp: 'last_edited_time' } })
+  const r = await notionApi('search', { query, page_size: limit, sort: { direction: 'descending', timestamp: 'last_edited_time' } })
   return r.results.map((x: any) => ({ id: x.id, object: x.object, title: titleOf(x), url: x.url, edited: Date.parse(x.last_edited_time) }))
 }
 
 // A page's readable text (first 100 blocks, bounded), for the model to read.
 export async function notionPageText(id: string, max = 4000): Promise<string> {
-  const r = await n(`blocks/${id}/children?page_size=100`)
+  const r = await notionApi(`blocks/${id}/children?page_size=100`)
   const lines: string[] = []
   for (const b of r.results) {
     const t = b[b.type]?.rich_text
@@ -42,7 +42,7 @@ export async function notionPageText(id: string, max = 4000): Promise<string> {
 
 // A database's rows as flat records (title + a few simple properties), for status rollups.
 export async function notionQuery(databaseId: string, limit = 50): Promise<Record<string, string>[]> {
-  const r = await n(`databases/${databaseId}/query`, { page_size: limit })
+  const r = await notionApi(`databases/${databaseId}/query`, { page_size: limit })
   return r.results.map((page: any) => {
     const out: Record<string, string> = {}
     for (const [k, p] of Object.entries<any>(page.properties)) {

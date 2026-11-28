@@ -10,6 +10,7 @@
     "start": "node --env-file-if-exists=../.env src/index.ts",
     "check": "node src/selfcheck.ts",
     "smoke": "node --env-file-if-exists=../.env src/smoke.ts",
+    "notion:seed": "node --env-file-if-exists=../.env src/notion-seed.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

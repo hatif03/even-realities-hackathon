@@ -6,15 +6,16 @@ import { gfetch } from './google.ts'
 import { chat, parseJson } from './llm.ts'
 
 export type Snippet = { app: 'Telegram' | 'Gmail' | 'Calendar'; who: string; when: number; text: string }
-export type Answer = { answer: string; source: string; snippets: number; job?: { title: string } }
+export type Intent = 'question' | 'task' | 'brief' | 'status' | 'jobs' | 'stop'
+export type Answer = { answer: string; source: string; snippets: number; intent: Intent; title?: string }
 
 const str = { type: 'string' }
 
 const PLAN_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['background', 'title', 'telegram', 'gmail', 'calendar'],
-  properties: { background: { type: 'boolean' }, title: str, telegram: str, gmail: str, calendar: { type: 'boolean' } },
+  required: ['intent', 'title', 'telegram', 'gmail', 'calendar'],
+  properties: { intent: { type: 'string', enum: ['question', 'task', 'brief', 'status', 'jobs', 'stop'] }, title: str, telegram: str, gmail: str, calendar: { type: 'boolean' } },
 }
 
 const ANSWER_SCHEMA = {
@@ -28,14 +29,14 @@ const ANSWER_SCHEMA = {
 async function planSearch(question: string) {
   const res = await chat({
     messages: [
-      { role: 'system', content: 'background: true only if this is a task to do rather than a question to answer now (research someone or something, prepare a brief, draft or write a document, summarize many sources); else false. title: for a task, 2-5 words naming it (e.g. Research Acme), else empty. Turn the question into search terms over the asker\'s own data. telegram: 1-3 keywords for a Telegram message search (a person\'s first name and a topic word work best), or "" to skip. gmail: a Gmail search query (e.g. "from:priya term sheet"), or "" to skip. calendar: true if the answer could be on their calendar (meetings, times, availability).' },
+      { role: 'system', content: 'intent: "task" if this is work to do in the background (research someone or something, draft or write a document, summarize many sources); "brief" if they want a brief on their next meeting; "status" if they ask how their projects or work items stand; "jobs" if they ask how a background task they started is going; "stop" if they want to stop or cancel a background task; else "question". title: for a task, 2-5 words naming it (e.g. Research Acme), else empty. Turn the question into search terms over the asker\'s own data. telegram: 1-3 keywords for a Telegram message search (a person\'s first name and a topic word work best), or "" to skip. gmail: a Gmail search query (e.g. "from:priya term sheet"), or "" to skip. calendar: true if the answer could be on their calendar (meetings, times, availability).' },
       { role: 'user', content: question },
     ],
     schema: { name: 'search_plan', schema: PLAN_SCHEMA },
     maxTokens: 1200,
     timeoutMs: 15_000,
   })
-  return parseJson<{ background: boolean; title: string; telegram: string; gmail: string; calendar: boolean }>(res.content)
+  return parseJson<{ intent: Intent; title: string; telegram: string; gmail: string; calendar: boolean }>(res.content)
 }
 
 export async function gmailSearch(db: Db, q: string): Promise<Snippet[]> {
@@ -63,7 +64,7 @@ export async function ask(
   ctx: { db: Db; tz: string; google: boolean; telegram: ((q: string) => Promise<{ who: string; when: number; text: string; out: boolean }[]>) | null },
 ): Promise<Answer> {
   const plan = await planSearch(question)
-  if (plan.background) return { answer: '', source: '', snippets: 0, job: { title: plan.title || question.slice(0, 30) } }
+  if (plan.intent !== 'question') return { answer: '', source: '', snippets: 0, intent: plan.intent, title: plan.title || question.slice(0, 30) }
   const safe = <T>(p: Promise<T[]>) => p.catch((err) => (console.warn('[ask] source failed:', err.message), [] as T[]))
   const [tg, gm, cal] = await Promise.all([
     plan.telegram && ctx.telegram ? safe(ctx.telegram(plan.telegram)) : Promise.resolve([]),
@@ -75,7 +76,7 @@ export async function ask(
     ...gm,
     ...cal,
   ]
-  if (!snippets.length) return { answer: "I couldn't find anything about that in your Telegram, Gmail or calendar.", source: '', snippets: 0 }
+  if (!snippets.length) return { answer: "I couldn't find anything about that in your Telegram, Gmail or calendar.", source: '', snippets: 0, intent: 'question' }
 
   const day = (t: number) => new Intl.DateTimeFormat('en-GB', { timeZone: ctx.tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t))
   const found = snippets.map((s, i) => `[${i}] ${s.app} · ${s.who} · ${day(s.when)}: ${s.text}`).join('\n')
@@ -90,7 +91,7 @@ export async function ask(
   })
   const out = parseJson<{ answer: string; source: number }>(res.content)
   const src = snippets[out.source]
-  return { answer: out.answer.trim(), source: src ? sourceLine(src, ctx.tz) : '', snippets: snippets.length }
+  return { answer: out.answer.trim(), source: src ? sourceLine(src, ctx.tz) : '', snippets: snippets.length, intent: 'question' }
 }
 
 // Edit by voice: rewrite a draft per a short instruction ("shorter", "warmer", "mention Friday").
