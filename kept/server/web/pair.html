@@ -103,6 +103,11 @@
       <div id="desk" class="panel desk"></div>
     </section>
 
+    <section id="jobsWrap" hidden>
+      <div class="label" style="margin-bottom:10px">Background jobs</div>
+      <div id="jobs" class="panel desk"></div>
+    </section>
+
     <section id="controls" class="actions" hidden>
       <button type="button" id="test" class="primary">Test approval</button>
       <button type="button" id="pairAnother">Pair a device</button>
@@ -131,7 +136,7 @@
     function render(st) {
       const signedIn = st.signedIn
       show('signedOut', !signedIn); show('pairForm', !signedIn || pairing)
-      for (const id of ['signedIn', 'tiles', 'deskWrap', 'controls']) show(id, signedIn)
+      for (const id of ['signedIn', 'tiles', 'deskWrap', 'jobsWrap', 'controls']) show(id, signedIn)
       const live = $('live')
       live.classList.toggle('on', Boolean(signedIn && st.glasses.connected))
       live.querySelector('span').textContent = signedIn && st.glasses.connected ? 'LIVE' : 'OFFLINE'
@@ -154,6 +159,26 @@
         : { warn: true, v: 'Not connected', s: 'Lets Kept send your follow-ups', btn: 'Log in' })
       tile('t-speech', st.speech.deepgram ? { ok: true, v: 'Deepgram', s: 'Live · audio never stored' } : { warn: true, v: 'Off', s: 'Set DEEPGRAM_API_KEY' })
       tile('t-ai', st.ai.configured ? { ok: true, v: 'Ready', s: st.ai.model } : { warn: true, v: 'Off', s: 'Set an LLM key' })
+      // Jobs: what's running, what finished (with its doc), what failed and why.
+      const JOB = { queued: 'Queued', running: 'Running', needs_input: 'Needs you', done: 'Done', failed: 'Failed', cancelled: 'Stopped' }
+      $('jobs').replaceChildren(...((st.jobs || []).length ? st.jobs.map((j) => {
+        const row = document.createElement('div')
+        row.className = `row ${j.status === 'running' || j.status === 'needs_input' ? 'pending' : ''}`
+        const body = document.createElement('div')
+        const line = j.status === 'done' ? j.summary.join(' · ') : j.status === 'failed' ? j.error : (j.progress || (j.steps ? `${j.steps} steps done` : 'Waiting to start'))
+        body.append(Object.assign(document.createElement('div'), { className: 'a', textContent: j.title }), Object.assign(document.createElement('div'), { className: 'd', textContent: line || '' }))
+        const side = document.createElement('span')
+        side.className = 'st'
+        side.textContent = JOB[j.status] || j.status
+        if (j.url) side.append(' · ', Object.assign(document.createElement('a'), { href: j.url, target: '_blank', rel: 'noopener', textContent: 'Open doc', style: 'color:inherit' }))
+        if (j.status === 'running' || j.status === 'queued' || j.status === 'needs_input') {
+          const b = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Cancel', style: 'margin-left:8px;padding:4px 10px;font-size:10px' })
+          b.addEventListener('click', async () => { await fetch(`/api/jobs/${j.id}/cancel`, { method: 'POST' }); refresh() })
+          side.append(b)
+        }
+        row.append(Object.assign(document.createElement('span'), { className: 'g', textContent: j.status === 'done' ? '√' : j.status === 'failed' ? '!' : '●' }), body, side)
+        return row
+      }) : [Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No jobs yet. Hold and say "research…" or "draft…" and Kept works on it in the background.' })]))
       const desk = $('desk')
       desk.replaceChildren(...(st.desk.length ? st.desk.slice(0, 12).map((r) => {
         const row = document.createElement('div')

@@ -16,10 +16,11 @@ const str = { type: 'string' }
 const PLAN = {
   type: 'object',
   additionalProperties: false,
-  required: ['kind', 'domain', 'telegram', 'gmail', 'notion', 'calendar', 'question', 'choices'],
+  required: ['kind', 'domain', 'company', 'telegram', 'gmail', 'notion', 'calendar', 'question', 'choices'],
   properties: {
     kind: { type: 'string', enum: ['research', 'draft'] },
     domain: str,
+    company: str,
     telegram: str,
     gmail: str,
     notion: str,
@@ -41,7 +42,7 @@ async function plan(request: string) {
       {
         role: 'system',
         content:
-          'Plan a background task over the asker\'s own data. kind: "draft" if they want a document written (PRD, outline, email, notes), else "research". domain: the company\'s web domain if the task is about a specific company and you are confident of it (e.g. "notion.so"), else "". telegram: 1-3 keywords for a Telegram message search, or "". gmail: a Gmail query, or "". notion: 1-4 words to search their Notion, or "". calendar: true if meetings matter. question/choices: only if the request is genuinely ambiguous in a way that changes the result (e.g. two companies with that name), one short question and 2-3 short choices; else "" and [].',
+          'Plan a background task over the asker\'s own data. kind: "draft" if they want a document written (PRD, outline, email, notes), else "research". domain: the company\'s web domain if the task is about a specific company and you are confident of it (e.g. "notion.so"), else "". company: that company\'s name as written, else "". telegram: 1-3 keywords for a Telegram message search, or "". gmail: a Gmail query, or "". notion: 1-4 words to search their Notion, or "". calendar: true if meetings matter. question/choices: only if the request is genuinely ambiguous in a way that changes the result (e.g. two companies with that name), one short question and 2-3 short choices; else "" and [].',
       },
       { role: 'user', content: request },
     ],
@@ -49,7 +50,7 @@ async function plan(request: string) {
     maxTokens: 1500,
     timeoutMs: 20_000,
   })
-  return parseJson<{ kind: 'research' | 'draft'; domain: string; telegram: string; gmail: string; notion: string; calendar: boolean; question: string; choices: string[] }>(r.content)
+  return parseJson<{ kind: 'research' | 'draft'; domain: string; company: string; telegram: string; gmail: string; notion: string; calendar: boolean; question: string; choices: string[] }>(r.content)
 }
 
 async function write(request: string, sources: string, tz: string) {
@@ -87,7 +88,7 @@ export function taskRunner(deps: { db: Db; tz: () => string; tg: TgUser }): Runn
       p.notion && notionConfigured() ? ctx.step('notion', () => soft(notionGather(p.notion))) : [],
       p.calendar && google ? ctx.step('calendar', () => soft(calendarNext(db))) : [],
     ])
-    const company = p.domain ? await ctx.step('company', () => companyFacts(db, p.domain).catch(() => null)) : null
+    const company = p.domain ? await ctx.step('company', () => companyFacts(db, p.domain, p.company).catch(() => null)) : null
     const day = (t: number) => new Intl.DateTimeFormat('en-GB', { timeZone: deps.tz(), day: 'numeric', month: 'short' }).format(new Date(t))
     const sources = [
       ...(tg as { who: string; when: number; text: string; out: boolean }[]).map((m) => `[Telegram · ${m.out ? `you to ${m.who}` : m.who} · ${day(m.when)}] ${m.text}`),

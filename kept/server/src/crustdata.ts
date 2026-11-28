@@ -13,7 +13,8 @@ export const domainOf = (email: string) => {
 }
 
 // Raw enrichment JSON (trimmed), for the model to read; null when unknown.
-export async function companyFacts(db: Db, domain: string): Promise<string | null> {
+// The name, when known, goes with the domain: a domain alone can match a regional entity (notion.so → "Notion Korea").
+export async function companyFacts(db: Db, domain: string, name = ''): Promise<string | null> {
   if (!domain || !crustConfigured()) return null
   const key = `crust:${domain}`
   const cached = getSetting(db, key)
@@ -24,7 +25,7 @@ export async function companyFacts(db: Db, domain: string): Promise<string | nul
   const res = await fetch('https://api.crustdata.com/company/enrich', {
     method: 'POST',
     headers: { authorization: `Bearer ${process.env.CRUSTDATA_API_KEY}`, 'x-api-version': '2025-11-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ domains: [domain] }),
+    body: JSON.stringify(name ? { domains: [domain], names: [name] } : { domains: [domain] }),
     signal: AbortSignal.timeout(20_000),
   })
   if (!res.ok) throw new Error(`crustdata ${res.status}: ${(await res.text()).slice(0, 120)}`)
