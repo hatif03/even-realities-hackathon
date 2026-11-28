@@ -11,10 +11,14 @@ const CHANNEL = { telegram: 'Telegram', email: 'Email', calendar: 'Calendar', no
 
 export const AUTO_CONFIDENCE = 0.8 // below this, nothing interrupts the wearer (PRD TR-1)
 
+// The model sometimes gives a date ("2026-12-04") rather than words ("by Friday"); the lens shows a day.
+export const dueText = (d: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(d) ? `by ${new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${d}T00:00:00Z`))}` : d
+
 export function cardFor(i: Detected): { card: NewCard; approval?: NewApproval } {
   const to = i.who || 'them'
   const first = i.who.split(' ')[0] || 'them'
-  const due = i.due ? ` · ${i.due}` : ''
+  const due = i.due ? ` · ${dueText(i.due)}` : ''
   if (i.kind === 'schedule_request')
     return { card: { kind: 'schedule', head: `THEY ASKED${due}`, action: i.action, detail: `"${i.quote}"`, actions: [LATER, DROP], flags: [], priority: 90 } }
   if (i.kind === 'their_promise')

@@ -20,8 +20,8 @@ The common thread is people whose work is conversations, and whose reputation de
 
 | Time | Situation | Input | What happens | Services |
 | --- | --- | --- | --- | --- |
-| 08:30 | At home, glasses off | none | *(Routine, building)* Telegram: today's meetings, open promises, jobs that finished overnight | Calendar, Desk, Jobs → Telegram |
-| 09:50 | Walking to a meeting | none (lens wakes) | *(Building)* A **brief card**, 10 min before the event. Tap it to open a two-column panel: who Sam is, Acme's size and funding, the last Telegram thread, what you owe him, the Notion notes | Calendar, Crustdata, Telegram, Gmail, Notion |
+| 08:30 | At home, glasses off | none | A **routine** you set by voice ("every weekday at 8:30, prepare my day") runs as a job. The result goes to Telegram and Drive | Calendar, Gmail, Telegram, Notion → Telegram, Drive |
+| 09:50 | Walking to a meeting | none (lens wakes) | A **brief card**, about 10 min before the event (on Telegram if the glasses are off). Tap it to open a two-column panel: who Sam is, Acme's size and funding, the last Telegram thread, what you owe him, the Notion notes | Calendar, Crustdata, Telegram, Gmail, Notion |
 | 10:00 | In the meeting | none (Ears on) | The lens shows **Quiet** while people talk. You say "I'll send you the pilot plan by Friday", and a card waits: *YOU SAID · Send Sam the pilot plan* with a drafted Telegram message | Deepgram (live), IFM K2, Telegram contacts |
 | 10:12 | Sam: "Can we do 30 min Thursday at 3?" | none | A **schedule card** shows a clash line ("You have Board prep 15:00–16:00"), the next free slot and an hour strip. Tap to send the invite | Calendar free/busy, People |
 | 10:20 | A fact you don't have | long-press, speak | **Ask**: "What did Dana say about the consent review?" The answer appears with its source ("Telegram · Dana · Tue") | Telegram, Gmail, Calendar |
@@ -33,7 +33,7 @@ The common thread is people whose work is conversations, and whose reputation de
 | 13:55 | Before stand-up | menu → Status | A Notion rollup with no AI: *2 BLOCKED · 2 IN PROGRESS*, then "! Consent review · Dana" and the next due item | Notion |
 | 16:00 | A job needs a decision | none | A **question card**: "Focus on pricing or on features?" Answer by tap on the lens, or by button in Telegram | Jobs `needs_input`, Telegram |
 | 18:00 | At a laptop | dashboard | Open `/Kept` in Drive: research, drafts, briefs. The desk and jobs show on the dashboard. Sign out from there | Drive, dashboard |
-| Fri 16:00 | End of week | none | *(Routine, building)* "Draft my weekly update from Notion and this week's threads". It lands as a Doc, and a Telegram card asks whether to send it | Notion, Gmail, Telegram, Drive |
+| Fri 16:00 | End of week | none | The **routine** "draft my weekly update from Notion and this week's threads" runs. It lands as a Doc in `/Kept/drafts` with a card and a Telegram notice | Notion, Gmail, Telegram, Drive |
 
 ## 3. Scenarios by situation
 
@@ -74,7 +74,7 @@ Each service has one job.
 | --- | --- | --- | --- |
 | **Telegram (your account, MTProto)** | Fast and personal: where the people you work with actually reply | Search threads for Ask, Brief and jobs. Resolve contacts | Send the approved message, as you |
 | **Telegram (@kept_glasses_bot)** | The push channel and remote control when the glasses are off | Button taps (Send / Later / Drop / answers) | Popups, Done / Question / Failed notices |
-| **Gmail** | Formal and external: investors, legal, new contacts | Search threads (Ask, Brief, jobs) | *(Planned)* Send an approved follow-up email |
+| **Gmail** | Formal and external: investors, legal, new contacts | Search threads (Ask, Brief, jobs) | Send the approved follow-up when it was said "by email" or the person has no Telegram chat |
 | **Calendar** | Time: clashes, free slots, what's next | Free/busy, next event, attendees | Insert the approved invite |
 | **Drive `/Kept`** | Memory that you and others can read on any device (after Garden's mount idea) | Folders `research`, `drafts`, `briefs`, `meetings` | Job outputs as Google Docs (your own space, so no approval needed) |
 | **Notion** | The team's source of truth for projects | Status rollup (Projects database), page search, page text for jobs | *(Planned)* Update a row's status, behind a tap |
@@ -95,9 +95,9 @@ Each service has one job.
 | Job question | The job needs a choice | none | Question card | Lens or Telegram buttons | **Built** |
 | Meeting brief | Menu → Brief, or "Brief me" | Calendar, Crustdata, Telegram, Gmail, Notion | Two-column panel | Lens | **Built** |
 | Project status | Menu → Status, or "How are my projects?" | Notion Projects database | Counts, blockers, next due (no AI) | Lens | **Built** (needs one shared Notion page) |
-| Brief before every meeting | 10 min before an event | as Brief | Brief card | Lens, or Telegram if off | **Building today** |
-| Scheduled routines | "Every Friday at 4, draft my weekly update" | as jobs | Doc + card | Drive, lens, Telegram | **Building today** |
-| Follow-up by email | Promise to an external contact | Gmail contacts | Drafted email | Lens card → tap → Gmail send | Planned |
+| Brief before every meeting | ~10 min before an event | as Brief | Brief card → Show brief → panel | Lens, or Telegram if off | **Built** |
+| Routines | "Every Friday at 4, draft my weekly update" | as jobs | Doc + card | Drive, lens, Telegram | **Built** (dashboard on/off) |
+| Follow-up by email | Promise said "by email", or to someone with no Telegram chat | Contacts (one address) | Drafted email | Lens card → tap → Gmail send | **Built** |
 | Owed-to-me nudges | `their_promise` detected; days pass | Gmail, Telegram | "Sam still owes the data room" nudge | Lens, Telegram | Planned (detected today, nudge later) |
 | Slack | none | none | none | none | Write-up only ([plans/future.md](plans/future.md)) |
 
@@ -130,7 +130,7 @@ Each service has one job.
 | *Activity list*: what the bot ran, read and saved | The `job_events` trail and per-step checkpoints. The dashboard's Jobs panel shows progress and the Doc |
 | *Take the wheel*: a bot asks for help at a wall | `needs_input`: the job parks with one question and resumes on your answer, on the lens or in Telegram |
 | *Secrets never enter the transcript* | AES-256-GCM sealed tokens. Keys only in `.env`. The transcript is never written to disk |
-| *Routines*: standing instructions with a 15-min floor, a cap of 20, and auto-off after 10 failures | Routines (building): the same limits, and each run is a job |
+| *Routines*: standing instructions with a 15-min floor, a cap of 20, and auto-off after 10 failures | Routines: at most once a day per routine, a cap of 20, off after 10 failures in a row. Each run is a job |
 | *Durable threads* | Jobs resume after a restart from their last checkpoint without repeating steps |
 
 ## 8. Test coverage

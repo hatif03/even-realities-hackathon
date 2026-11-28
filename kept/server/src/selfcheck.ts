@@ -8,13 +8,14 @@ import type { AmbientView, CardView, NoticeView, UndoView, View } from '../../sh
 import { createDesk } from './desk.ts'
 import { randomBytes } from 'node:crypto'
 import { getSecret, putSecret, unseal } from './secrets.ts'
-import { cardFor, keyOf, routeEmail, routeTelegram } from './cards.ts'
+import { cardFor, dueText, keyOf, routeEmail, routeTelegram } from './cards.ts'
 import { sendEmail } from './google.ts'
 import { createJobs, type Job, type JobCtx } from './jobs.ts'
 import { localHHMM, plan, sayTime, scheduleCard, zonedToUtc } from './scheduler.ts'
 import type { Detected } from './detector.ts'
 import { openDb } from './db.ts'
 import { createRoutines, due } from './routines.ts'
+import { factLine } from './crustdata.ts'
 import { createApp } from './app.ts'
 import { confirmPairing, deviceForToken, pairingStatus, startPairing } from './pairing.ts'
 import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears.ts'
@@ -155,6 +156,8 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   const base = { quote: "I'll send you the deck", speaker: 'self', who: 'Sam Okafor', what: 'deck', due: 'tonight', channel: 'telegram', action: 'Send Sam the deck', draft: 'Hi Sam, here is the deck.', confidence: 0.9 } as Detected
   const p = cardFor({ ...base, kind: 'self_promise' })
   assert.equal(p.card.head, 'YOU SAID · tonight')
+  assert.equal(dueText('2026-12-04'), 'by Fri 4 Dec')
+  assert.equal(dueText('by Friday'), 'by Friday')
   assert.equal(p.approval?.label, 'Sending to Sam')
   assert.deepEqual(p.card.actions.map((a) => a.id), ['send', 'edit', 'later', 'drop'])
   assert.ok((p.card.detail ?? '').startsWith('Telegram → Sam Okafor\n"Hi Sam'))
@@ -392,6 +395,13 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   for (let i = 0; i < 18; i++) r.add(`R${i}`, 'x', ['Mon'], '08:00')
   assert.throws(() => r.add('One too many', 'x', ['Mon'], '08:00'), /20 routines/)
   r.stop()
+}
+
+// Company facts read in brief order, and missing fields simply drop out.
+{
+  const line = factLine({ basic_info: { name: 'Acme', primary_domain: 'acme.com', year_founded: 2019 }, headcount: { total: 45, growth_percent: { yoy: 12.4 } }, funding: { total_investment_usd: 4_000_000, last_round_type: 'series_a', last_round_amount_usd: 3_000_000, last_fundraise_date: '2026-10-01' } })
+  assert.equal(line, 'Acme (acme.com) · founded 2019 · 45 staff (+12% YoY) · raised $4M total · last round series a $3M (2026-10)')
+  assert.equal(factLine({ basic_info: { name: 'Tiny', employee_count_range: '1-10' } }), 'Tiny () · 1-10 staff')
 }
 
 console.log('server selfcheck: ok')
