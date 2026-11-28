@@ -13,6 +13,7 @@ import { startBot } from './telegram-bot.ts'
 import { createTgUser, tgUserConfigured } from './tg-user.ts'
 import { useCalendar, useTelegram } from './executor.ts'
 import { insertEvent } from './scheduler.ts'
+import { selftest } from './selftest.ts'
 
 const PAIR_PAGE = readFileSync(new URL('../web/pair.html', import.meta.url), 'utf8').replace('{{LOGO}}', dotSvg('KEPT', 5))
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization' }
@@ -140,6 +141,10 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
         const { text, role } = await readJson(req)
         sessions.forEach((s) => s.inject(String(text), role))
         return json(200, { delivered: sessions.size })
+      }
+      if (route === 'GET /api/selftest') {
+        if (!signedIn(req) && !dev) return json(401, { error: 'sign in' })
+        return json(200, { checks: await selftest(db, { tg, botLinked: () => bot?.linked() ?? false, paid: url.searchParams.get('paid') === '1' }) })
       }
       if (route === 'POST /dev/ask' && dev) {
         const { question, cardId, instruction } = await readJson(req)
