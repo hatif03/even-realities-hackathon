@@ -6,16 +6,16 @@ import { gfetch } from './google.ts'
 import { chat, parseJson } from './llm.ts'
 
 export type Snippet = { app: 'Telegram' | 'Gmail' | 'Calendar'; who: string; when: number; text: string }
-export type Intent = 'question' | 'task' | 'brief' | 'status' | 'jobs' | 'stop'
-export type Answer = { answer: string; source: string; snippets: number; intent: Intent; title?: string }
+export type Intent = 'question' | 'task' | 'routine' | 'brief' | 'status' | 'jobs' | 'stop'
+export type Answer = { answer: string; source: string; snippets: number; intent: Intent; title?: string; days?: string[]; at?: string }
 
 const str = { type: 'string' }
 
 const PLAN_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['intent', 'title', 'telegram', 'gmail', 'calendar'],
-  properties: { intent: { type: 'string', enum: ['question', 'task', 'brief', 'status', 'jobs', 'stop'] }, title: str, telegram: str, gmail: str, calendar: { type: 'boolean' } },
+  required: ['intent', 'title', 'days', 'at', 'telegram', 'gmail', 'calendar'],
+  properties: { intent: { type: 'string', enum: ['question', 'task', 'routine', 'brief', 'status', 'jobs', 'stop'] }, title: str, days: { type: 'array', items: { type: 'string', enum: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] } }, at: str, telegram: str, gmail: str, calendar: { type: 'boolean' } },
 }
 
 const ANSWER_SCHEMA = {
@@ -29,14 +29,14 @@ const ANSWER_SCHEMA = {
 async function planSearch(question: string) {
   const res = await chat({
     messages: [
-      { role: 'system', content: 'intent: "task" if this is work to do in the background (research someone or something, draft or write a document, summarize many sources); "brief" if they want a brief on their next meeting; "status" if they ask how their projects or work items stand; "jobs" if they ask how a background task they started is going; "stop" if they want to stop or cancel a background task; else "question". title: for a task, 2-5 words naming it (e.g. Research Acme), else empty. Turn the question into search terms over the asker\'s own data. telegram: 1-3 keywords for a Telegram message search (a person\'s first name and a topic word work best), or "" to skip. gmail: a Gmail search query (e.g. "from:priya term sheet"), or "" to skip. calendar: true if the answer could be on their calendar (meetings, times, availability).' },
+      { role: 'system', content: 'intent: "task" if this is work to do in the background (research someone or something, draft or write a document, summarize many sources); "brief" if they want a brief on their next meeting; "status" if they ask how their projects or work items stand; "jobs" if they ask how a background task they started is going; "stop" if they want to stop or cancel a background task; "routine" if they want something done regularly on a schedule (every Friday at 4, each weekday morning); else "question". title: for a task or routine, 2-5 words naming it (e.g. Research Acme, Weekly update), else empty. days: for a routine, the weekdays it runs as Mon..Sun (every day = all seven, weekdays = Mon to Fri), else []. at: for a routine, its time as 24-hour HH:MM, else empty. Turn the question into search terms over the asker\'s own data. telegram: 1-3 keywords for a Telegram message search (a person\'s first name and a topic word work best), or "" to skip. gmail: a Gmail search query (e.g. "from:priya term sheet"), or "" to skip. calendar: true if the answer could be on their calendar (meetings, times, availability).' },
       { role: 'user', content: question },
     ],
     schema: { name: 'search_plan', schema: PLAN_SCHEMA },
     maxTokens: 1200,
     timeoutMs: 15_000,
   })
-  return parseJson<{ intent: Intent; title: string; telegram: string; gmail: string; calendar: boolean }>(res.content)
+  return parseJson<{ intent: Intent; title: string; days: string[]; at: string; telegram: string; gmail: string; calendar: boolean }>(res.content)
 }
 
 export async function gmailSearch(db: Db, q: string): Promise<Snippet[]> {
@@ -64,7 +64,7 @@ export async function ask(
   ctx: { db: Db; tz: string; google: boolean; telegram: ((q: string) => Promise<{ who: string; when: number; text: string; out: boolean }[]>) | null },
 ): Promise<Answer> {
   const plan = await planSearch(question)
-  if (plan.intent !== 'question') return { answer: '', source: '', snippets: 0, intent: plan.intent, title: plan.title || question.slice(0, 30) }
+  if (plan.intent !== 'question') return { answer: '', source: '', snippets: 0, intent: plan.intent, title: plan.title || question.slice(0, 30), days: plan.days, at: plan.at }
   const safe = <T>(p: Promise<T[]>) => p.catch((err) => (console.warn('[ask] source failed:', err.message), [] as T[]))
   const [tg, gm, cal] = await Promise.all([
     plan.telegram && ctx.telegram ? safe(ctx.telegram(plan.telegram)) : Promise.resolve([]),
@@ -76,7 +76,10 @@ export async function ask(
     ...gm,
     ...cal,
   ]
-  if (!snippets.length) return { answer: "I couldn't find anything about that in your Telegram, Gmail or calendar.", source: '', snippets: 0, intent: 'question' }
+  if (!snippets.length) {
+    const clear = plan.calendar && ctx.google && !plan.telegram && !plan.gmail
+    return { answer: clear ? 'Your calendar is clear for the next two weeks.' : "I couldn't find anything about that in your Telegram, Gmail or calendar.", source: clear ? 'Calendar · next 14 days' : '', snippets: 0, intent: 'question' }
+  }
 
   const day = (t: number) => new Intl.DateTimeFormat('en-GB', { timeZone: ctx.tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t))
   const found = snippets.map((s, i) => `[${i}] ${s.app} · ${s.who} · ${day(s.when)}: ${s.text}`).join('\n')

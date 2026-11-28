@@ -2,6 +2,8 @@ import type { WebSocket } from 'ws'
 import type { AnswerView, ClientMsg, Mode, PanelView, ServerMsg, View } from '../../shared/protocol.ts'
 import { MENU } from '../../shared/protocol.ts'
 import { briefPanel, statusPanel } from './panels.ts'
+import type { Routines } from './routines.ts'
+import { sayTime } from './scheduler.ts'
 import { randomUUID } from 'node:crypto'
 import { ask, rewriteDraft } from './ask.ts'
 import { FRAME } from '../../shared/protocol.ts'
@@ -9,11 +11,11 @@ import type { Db } from './db.ts'
 import type { Desk } from './desk.ts'
 import { lastSeconds, openLiveStt, pushUtterance, transcribeOnce, type LiveStt, type Role, type Utterance } from './ears.ts'
 import { detect } from './detector.ts'
-import { AUTO_CONFIDENCE, cardFor, keyOf, routeTelegram } from './cards.ts'
+import { AUTO_CONFIDENCE, cardFor, keyOf, routeEmail, routeTelegram } from './cards.ts'
 import type { TgUser } from './tg-user.ts'
 import type { Jobs } from './jobs.ts'
 import { llmConfigured } from './llm.ts'
-import { scheduleCardFor } from './scheduler.ts'
+import { findEmail, scheduleCardFor } from './scheduler.ts'
 import { googleEmail } from './google.ts'
 
 export type Session = {
@@ -24,13 +26,14 @@ export type Session = {
   edit(cardId: string, instruction: string): Promise<void>
   panel(kind: 'brief' | 'status'): Promise<void>
   show(view: View): void
+  view(): View
 }
 
 const STT_RETRY_MS = 30_000
 const ROLES: Role[] = ['unknown', 'self', 'other']
 
 // One connected pair of glasses (PRD §5.8, §6.2). Holds the RAM-only transcript and the STT stream.
-export function runSession(ws: WebSocket, device: { id: string; mode: string }, db: Db, desk: Desk, tg?: TgUser, extra: { jobs?: Jobs; onTz?: (tz: string) => void } = {}): Session {
+export function runSession(ws: WebSocket, device: { id: string; mode: string }, db: Db, desk: Desk, tg?: TgUser, extra: { jobs?: Jobs; routines?: Routines; onTz?: (tz: string) => void } = {}): Session {
   let mode = (['ears', 'mark', 'paused'].includes(device.mode) ? device.mode : 'ears') as Mode
   const transcript: Utterance[] = []
   const key = process.env.DEEPGRAM_API_KEY
@@ -69,6 +72,15 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
         jobs.enqueue('task', a.title ?? 'Task', { request: question })
         console.log(`[ask] started job: ${a.title}`)
         return say("Started. Keep going — I'll put a card up when it's done.", `JOB · ${a.title}`)
+      }
+      if (a.intent === 'routine' && extra.routines) {
+        try {
+          const r = extra.routines.add(a.title ?? 'Routine', question, a.days ?? [], a.at ?? '')
+          const days = r.days.length === 7 ? 'Every day' : r.days.join(' ')
+          return say(`${days} at ${sayTime(r.at)}: ${r.title}. Each run lands as a card and a Doc. Turn it off on the dashboard.`, 'ROUTINE · saved')
+        } catch (err) {
+          return say((err as Error).message, 'ROUTINE')
+        }
       }
       if (a.intent === 'brief') return void runPanel('brief')
       if (a.intent === 'status') return void runPanel('status')
@@ -160,7 +172,13 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
         recent.push(i.action)
         if (recent.length > 10) recent.shift()
         const scheduled = i.kind === 'schedule_request' && googleEmail(db) ? await scheduleCardFor(db, i, tz).catch((err) => (console.warn('[schedule] failed:', err.message), null)) : null
-        const built = scheduled ?? (tg?.connected() ? await routeTelegram(cardFor(i), i, tg.resolve) : cardFor(i))
+        // Channel: the person's Telegram chat first, then their email address, else no Send (edit or hold).
+        const base = cardFor(i)
+        let built = scheduled ?? (tg?.connected() ? await routeTelegram(base, i, tg.resolve) : base)
+        if (!scheduled && built.approval?.kind !== 'telegram.send' && googleEmail(db)) {
+          const byEmail = await routeEmail(base, i, (who) => findEmail(db, who))
+          if (byEmail.approval?.kind === 'gmail.send') built = byEmail
+        }
         desk.add(built.card, built.approval)
       }
       if (force && !fresh.length) show({ type: 'notice', text: 'Nothing to keep in the last 30 s' })
@@ -267,5 +285,5 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
   })
   ws.on('close', () => stt?.close())
 
-  return { deviceId: device.id, mode: () => mode, inject: onUtterance, show, ask: runAsk, edit: runEdit, panel: runPanel }
+  return { deviceId: device.id, mode: () => mode, inject: onUtterance, show, ask: runAsk, edit: runEdit, panel: runPanel, view: () => view }
 }

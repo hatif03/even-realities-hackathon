@@ -82,14 +82,20 @@ export async function detect(lines: { text: string; role: string }[], ctx: { now
     ctx.force ? 'The wearer pressed "Mark that": there is probably one commitment here. Return the single best one with an honest confidence.' : '',
     `Transcript (oldest first):\n${transcript}`,
   ].filter(Boolean).join('\n\n')
-  const res = await chat({ messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }], schema: { name: 'detections', schema: SCHEMA }, maxTokens: 1200, timeoutMs: 20_000 })
-  let items: Detected[] = []
-  try {
-    items = (parseJson<{ items?: Detected[] }>(res.content).items ?? [])
-      .filter((i: Detected) => KINDS.includes(i.kind) && i.action)
-      .map((i: Detected) => (/[[\]{}]/.test(i.draft) ? { ...i, draft: '' } : i)) // a template is not a draft
-  } catch {
-    console.warn('[detector] unparseable output')
+  // The model reasons before it answers; a reply cut short or malformed is retried once with more room,
+  // because "found nothing" would silently drop what was said.
+  let ms = 0
+  for (const maxTokens of [1600, 3000]) {
+    const res = await chat({ messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }], schema: { name: 'detections', schema: SCHEMA }, maxTokens, timeoutMs: 20_000 })
+    ms += res.ms
+    try {
+      const items = (parseJson<{ items?: Detected[] }>(res.content).items ?? [])
+        .filter((i: Detected) => KINDS.includes(i.kind) && i.action)
+        .map((i: Detected) => (/[[\]{}]/.test(i.draft) ? { ...i, draft: '' } : i)) // a template is not a draft
+      return { items, ms }
+    } catch {
+      console.warn(`[detector] unparseable output (${res.content.length} chars)${maxTokens < 3000 ? ', retrying' : ''}`)
+    }
   }
-  return { items, ms: res.ms }
+  return { items: [], ms }
 }

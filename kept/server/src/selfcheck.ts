@@ -8,11 +8,13 @@ import type { AmbientView, CardView, NoticeView, UndoView, View } from '../../sh
 import { createDesk } from './desk.ts'
 import { randomBytes } from 'node:crypto'
 import { getSecret, putSecret, unseal } from './secrets.ts'
-import { cardFor, keyOf, routeTelegram } from './cards.ts'
+import { cardFor, keyOf, routeEmail, routeTelegram } from './cards.ts'
+import { sendEmail } from './google.ts'
 import { createJobs, type Job, type JobCtx } from './jobs.ts'
 import { localHHMM, plan, sayTime, scheduleCard, zonedToUtc } from './scheduler.ts'
 import type { Detected } from './detector.ts'
 import { openDb } from './db.ts'
+import { createRoutines, due } from './routines.ts'
 import { createApp } from './app.ts'
 import { confirmPairing, deviceForToken, pairingStatus, startPairing } from './pairing.ts'
 import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears.ts'
@@ -171,6 +173,16 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   assert.ok(!unknown.card.actions.some((a) => a.id === 'send'))
   const email = { ...base, kind: 'self_promise' as const, channel: 'email' as const }
   assert.equal((await routeTelegram(cardFor(email), email, async () => sam)).approval?.kind, 'dev.log', 'email promises are not rerouted')
+  // Email routing: "by email" (or no channel) + one address → gmail.send; Telegram-bound or no address → unchanged.
+  const mailed = await routeEmail(cardFor(email), email, async () => 'sam@acme.com')
+  assert.deepEqual([mailed.approval?.kind, (mailed.approval?.payload as { to: string }).to], ['gmail.send', 'sam@acme.com'])
+  assert.ok(mailed.card.detail?.startsWith('Email → Sam Okafor <sam@acme.com>'))
+  assert.ok(mailed.card.actions.some((a) => a.id === 'send'))
+  const tgBound = { ...base, kind: 'self_promise' as const }
+  assert.equal((await routeEmail(cardFor(tgBound), tgBound, async () => 'sam@acme.com')).approval?.kind, 'dev.log', 'Telegram promises stay on Telegram')
+  assert.equal((await routeEmail(cardFor(email), email, async () => null)).approval?.kind, 'dev.log')
+  // A header injected through a contact or the model is refused before anything is sent.
+  await assert.rejects(sendEmail(openDb(':memory:'), { to: 'sam@acme.com\r\nBcc: x@evil.com', subject: 's', text: 't' }), /one email address/)
 }
 
 // Scheduler: zoned time (incl. DST), planning around a clash, spoken lines, invite vs hold.
@@ -352,6 +364,34 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
 
   ws.close()
   server.close()
+}
+
+// Routines: fire once on their day after their time (same-day catch-up), never instantly when created
+// late, cap at 20 on, and switch off after ten failures in a row.
+{
+  const db = openDb(':memory:')
+  const tz = 'Asia/Kolkata'
+  const fired: string[] = []
+  const r = createRoutines(db, { tz: () => tz, enqueue: (title) => (fired.push(title), 'j'), brief: () => {}, tickMs: 3_600_000 })
+  const fri = (hhmm: string) => zonedToUtc(`2026-11-27T${hhmm}`, tz) // a Friday
+  const weekly = r.add('Weekly update', 'draft my weekly update', ['Fri'], '16:00', fri('10:00'))
+  assert.equal(weekly.lastRun, 0, 'created before its time: runs today')
+  assert.ok(!due(weekly, fri('15:59'), tz) && due(weekly, fri('16:00'), tz) && due(weekly, fri('21:00'), tz))
+  assert.ok(!due(weekly, zonedToUtc('2026-11-28T16:30', tz), tz), 'Saturday is not one of its days')
+  await r.tick(fri('16:01'))
+  await r.tick(fri('16:02'))
+  assert.deepEqual(fired, ['Weekly update'], 'fires once a day')
+  const late = r.add('Standup notes', 'x', ['Fri'], '09:00', fri('10:00'))
+  assert.ok(!due(late, fri('10:01'), tz), 'created after its time: waits for the next matching day')
+  assert.throws(() => r.add('Bad', 'x', [], '16:00'), /which days/)
+  assert.throws(() => r.add('Bad', 'x', ['Fri'], '4 pm'), /which days/)
+  for (let i = 0; i < 10; i++) r.outcome(weekly.id, false)
+  assert.equal(r.list().find((x) => x.id === weekly.id)!.enabled, false, 'ten failures switch it off')
+  r.toggle(weekly.id, true)
+  assert.equal(r.list().find((x) => x.id === weekly.id)!.failures, 0, 'switching back on resets the count')
+  for (let i = 0; i < 18; i++) r.add(`R${i}`, 'x', ['Mon'], '08:00')
+  assert.throws(() => r.add('One too many', 'x', ['Mon'], '08:00'), /20 routines/)
+  r.stop()
 }
 
 console.log('server selfcheck: ok')

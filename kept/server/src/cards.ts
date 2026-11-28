@@ -34,6 +34,18 @@ export function cardFor(i: Detected): { card: NewCard; approval?: NewApproval } 
   }
 }
 
+// Email is for formal and external people. A promise said "by email", or one with no channel whose
+// person has no Telegram chat, goes to their one address from Contacts. No unique address → no change.
+export async function routeEmail(built: { card: NewCard; approval?: NewApproval }, i: Detected, find: (who: string) => Promise<string | null>) {
+  if (!i.draft || (i.channel !== 'email' && i.channel !== 'none')) return built
+  const to = await find(i.who).catch(() => null)
+  if (!to) return built
+  return {
+    card: { ...built.card, detail: `Email → ${i.who} <${to}>\n"${i.draft}"`, actions: [SEND, EDIT, LATER, DROP] },
+    approval: { kind: 'gmail.send', payload: { to, subject: `Following up: ${i.what}`, text: i.draft }, label: `Emailing ${i.who.split(' ')[0] || 'them'}` },
+  }
+}
+
 // Same commitment seen again in an overlapping window → same key.
 export const keyOf = (i: Detected) => `${i.kind}:${i.who.toLowerCase()}:${i.what.toLowerCase()}`.replace(/\s+/g, ' ')
 

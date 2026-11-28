@@ -7,12 +7,14 @@ import type { Db } from './db.ts'
 import { confirmPairing, createWebSession, deviceForToken, endWebSession, pairingStatus, startPairing, webSessionValid } from './pairing.ts'
 import { runSession, type Session } from './session.ts'
 import { createDesk } from './desk.ts'
-import { authUrl, finishAuth, googleConfigured, googleEmail } from './google.ts'
+import { authUrl, finishAuth, gfetch, googleConfigured, googleEmail, sendEmail } from './google.ts'
 import { getSetting } from './secrets.ts'
 import { startBot } from './telegram-bot.ts'
 import { createTgUser, tgUserConfigured } from './tg-user.ts'
-import { useCalendar, useTelegram } from './executor.ts'
-import { insertEvent } from './scheduler.ts'
+import { useCalendar, useGmail, useTelegram } from './executor.ts'
+import { insertEvent, localHHMM } from './scheduler.ts'
+import { createRoutines, type Routines } from './routines.ts'
+import { briefPanel } from './panels.ts'
 import { selftest } from './selftest.ts'
 import { createJobs, type Job } from './jobs.ts'
 import { taskRunner } from './task.ts'
@@ -37,13 +39,17 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
   const tg = createTgUser(db)
   useTelegram(tg)
   useCalendar((p) => insertEvent(db, p))
+  useGmail((p) => sendEmail(db, p))
 
   // Background jobs: each state change becomes a lens card, or a Telegram message when no lens is open.
   let tz = process.env.KEPT_TZ || 'UTC' // the glasses' zone, set when they connect
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const away = () => sessions.size === 0
+  let routines: Routines | null = null
   function onJob(job: Job) {
     const ref = `job:${job.id}`
+    const routineId = (job.input as { routineId?: string } | null)?.routineId
+    if (routineId && (job.status === 'done' || job.status === 'failed')) routines?.outcome(routineId, job.status === 'done')
     if (job.status === 'done' && job.result) {
       const [first = 'Done.', ...rest] = job.result.summary
       desk.add({ kind: 'job', head: `DONE · ${job.title}`, action: first, detail: [...rest, ...(job.result.url ? ['+ Doc saved in Drive /Kept'] : [])].join('\n'), actions: [{ id: 'ok', label: 'Got it' }, { id: 'drop', label: 'Dismiss' }], flags: [], priority: 75 }, undefined, ref)
@@ -59,6 +65,25 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
   }
   const jobs = createJobs(db, { task: taskRunner({ db, tz: () => tz, tg }) }, { onChange: (j) => onJob(j) })
   desk.setJobCounter(jobs.active)
+  // Routines: spoken standing instructions run as jobs; a brief card arrives ~10 min before each meeting.
+  routines = createRoutines(db, {
+    tz: () => tz,
+    enqueue: (title, input) => jobs.enqueue('task', title, input),
+    brief(ev) {
+      const mins = Math.max(1, Math.round((ev.start - Date.now()) / 60_000))
+      const who = ev.attendees[0] ? ` with ${ev.attendees[0].name}${ev.attendees.length > 1 ? ` +${ev.attendees.length - 1}` : ''}` : ''
+      desk.add({ kind: 'brief', head: `BRIEF · ${localHHMM(ev.start, tz)} ${ev.title}`, action: `In ${mins} min${who}`, detail: 'Who they are, the last thread,\nwhat you owe and the notes.', actions: [{ id: 'brief', label: 'Show brief' }, { id: 'drop', label: 'Dismiss' }], flags: [], priority: 90 }, undefined, `brief:${ev.id}`)
+      if (away() && bot)
+        void briefPanel(db, { tz, tg, openItems: [] })
+          .then((p) => bot.notify(`<b>${esc(p.head)}</b>\n${[...p.left, '', ...p.right].map(esc).join('\n')}\n<i>${esc(p.foot)}</i>`))
+          .catch((err) => console.warn('[brief] telegram failed:', err.message))
+    },
+  })
+  desk.on((e) => {
+    if (e.type !== 'action' || e.actionId !== 'brief') return
+    desk.settle(e.cardId)
+    sessions.forEach((s) => void s.panel('brief'))
+  })
   desk.on((e) => {
     const ref = e.ref ?? desk.card(e.cardId)?.ref
     if (!ref?.startsWith('job:')) return
@@ -97,6 +122,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
       speech: { deepgram: Boolean(process.env.DEEPGRAM_API_KEY) },
       ai: { model: process.env.LLM_MODEL || 'IFM/K2-Horizon-375B-A23B', configured: Boolean(process.env.LLM_API_KEY || process.env.IFM_API_KEY) },
       desk: desk.list(),
+      routines: routines?.list() ?? [],
       jobs: jobs.list(8).map((j) => ({ id: j.id, title: j.title, status: j.status, progress: j.progress, steps: j.steps, error: j.error, summary: j.result?.summary ?? [], url: j.result?.url ?? null, at: j.createdAt })),
     }
   }
@@ -189,6 +215,18 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
         const { request, title } = await readJson(req)
         return json(200, { id: jobs.enqueue('task', String(title || request).slice(0, 40), { request: String(request) }) })
       }
+      if (route.startsWith('POST /api/routines/') && route.endsWith('/toggle')) {
+        if (!signedIn(req)) return json(401, { error: 'sign in' })
+        const id = url.pathname.split('/')[3]
+        const r = routines?.list().find((x) => x.id === id)
+        return json(r ? 200 : 404, { ok: Boolean(r && routines?.toggle(id, !r.enabled)) })
+      }
+      if (route === 'POST /dev/routine' && dev) {
+        const { title, request, days, at, tick, remove } = await readJson(req)
+        if (tick) return void (await routines?.tick(), json(200, { ok: true }))
+        if (remove) return json(200, { ok: routines!.remove(String(remove)) })
+        return json(200, routines!.add(String(title), String(request), days, String(at)))
+      }
       if (route.startsWith('POST /api/jobs/') && route.endsWith('/cancel')) {
         if (!signedIn(req)) return json(401, { error: 'sign in' })
         return json(200, { ok: jobs.cancel(url.pathname.split('/')[3]) })
@@ -212,6 +250,23 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
         const row = db.prepare('SELECT code FROM pairings WHERE used = 0 AND expires_at > ? ORDER BY expires_at DESC LIMIT 1').get(Date.now()) as { code: string } | undefined
         return json(200, { result: row ? confirmPairing(db, row.code) : 'none' })
       }
+      if (route === 'POST /dev/event' && dev) {
+        // Scenario runner: a test event N minutes out (no attendees, so no invites), or delete one.
+        const { minutes, title, deleteId } = await readJson(req)
+        const events = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
+        if (deleteId) return void (await gfetch(db, `${events}/${encodeURIComponent(String(deleteId))}?sendUpdates=none`, { method: 'DELETE' }), json(200, { ok: true }))
+        const start = Date.now() + Number(minutes) * 60_000
+        const iso = (t: number) => new Date(t).toISOString()
+        return json(200, { id: await insertEvent(db, { summary: String(title), start: iso(start), end: iso(start + 30 * 60_000), timeZone: 'UTC', attendees: [] }) })
+      }
+      if (route === 'POST /dev/drop' && dev) {
+        // Scenario cleanup: drop a card without tapping (a mis-tap could land on Send).
+        const { cardId } = await readJson(req)
+        desk.act(String(cardId), 'drop', 0)
+        return json(200, { status: desk.card(String(cardId))?.status ?? null })
+      }
+      if (route === 'GET /dev/status' && dev) return json(200, status())
+      if (route === 'GET /dev/view' && dev) return json(200, { views: [...sessions].map((s) => s.view()) })
       if (route === 'POST /dev/view' && dev) {
         const { view } = await readJson(req)
         sessions.forEach((s) => s.show(view))
@@ -231,7 +286,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
     const device = deviceForToken(db, url.searchParams.get('token'))
     wss.handleUpgrade(req, socket, head, (ws) => {
       if (!device) return ws.close(CLOSE_UNPAIRED, 'unpaired')
-      const session = runSession(ws, device, db, desk, tg, { jobs, onTz: (z) => (tz = z) })
+      const session = runSession(ws, device, db, desk, tg, { jobs, routines: routines ?? undefined, onTz: (z) => (tz = z) })
       sessions.add(session)
       ws.on('close', () => sessions.delete(session))
     })

@@ -242,8 +242,11 @@ async function startPairing() {
   } catch {
     if (gen !== pairGen) return
     pair = null
-    view = { type: 'notice', text: '! Server unreachable · tap to retry' }
+    view = { type: 'notice', text: '! Server unreachable · retrying' }
     draw()
+    // A server restart mid-pairing heals on its own; a tap still retries at once.
+    await sleep(3000)
+    if (gen === pairGen && !token) void startPairing()
   }
 }
 

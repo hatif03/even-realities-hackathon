@@ -45,6 +45,7 @@
     .desk { padding: 6px 0; }
     .row { display: grid; grid-template-columns: 18px 1fr auto; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); align-items: start; }
     .row:first-child { border-top: 0; }
+    .row.off { opacity: .45; }
     .row .g { font: 14px/1.4 var(--mono); color: var(--mute); }
     .row .a { font-size: 15px; }
     .row .d { font: 12px/1.4 var(--mono); color: var(--mute); }
@@ -108,6 +109,11 @@
       <div id="jobs" class="panel desk"></div>
     </section>
 
+    <section id="routinesWrap" hidden>
+      <div class="label" style="margin-bottom:10px">Routines</div>
+      <div id="routines" class="panel desk"></div>
+    </section>
+
     <section id="controls" class="actions" hidden>
       <button type="button" id="test" class="primary">Test approval</button>
       <button type="button" id="pairAnother">Pair a device</button>
@@ -136,7 +142,7 @@
     function render(st) {
       const signedIn = st.signedIn
       show('signedOut', !signedIn); show('pairForm', !signedIn || pairing)
-      for (const id of ['signedIn', 'tiles', 'deskWrap', 'jobsWrap', 'controls']) show(id, signedIn)
+      for (const id of ['signedIn', 'tiles', 'deskWrap', 'jobsWrap', 'routinesWrap', 'controls']) show(id, signedIn)
       const live = $('live')
       live.classList.toggle('on', Boolean(signedIn && st.glasses.connected))
       live.querySelector('span').textContent = signedIn && st.glasses.connected ? 'LIVE' : 'OFFLINE'
@@ -179,6 +185,24 @@
         row.append(Object.assign(document.createElement('span'), { className: 'g', textContent: j.status === 'done' ? '√' : j.status === 'failed' ? '!' : '●' }), body, side)
         return row
       }) : [Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No jobs yet. Hold and say "research…" or "draft…" and Kept works on it in the background.' })]))
+      // Routines: the standing ones, with an on/off switch. The meeting brief is built in.
+      const fmtDays = (d) => d.length === 7 ? 'Every day' : d.join(' ') === 'Mon Tue Wed Thu Fri' ? 'Weekdays' : d.join(' ')
+      const brief = Object.assign(document.createElement('div'), { className: 'row' })
+      brief.append(Object.assign(document.createElement('span'), { className: 'g', textContent: '●' }),
+        Object.assign(document.createElement('div'), { innerHTML: '<div class="a">Brief before every meeting</div><div class="d">10 min before each event: who, the last thread, what you owe</div>' }),
+        Object.assign(document.createElement('span'), { className: 'st', textContent: 'Built in' }))
+      $('routines').replaceChildren(brief, ...(st.routines || []).map((r) => {
+        const row = Object.assign(document.createElement('div'), { className: `row ${r.enabled ? '' : 'off'}` })
+        const body = document.createElement('div')
+        body.append(Object.assign(document.createElement('div'), { className: 'a', textContent: r.title }),
+          Object.assign(document.createElement('div'), { className: 'd', textContent: `${fmtDays(r.days)} at ${r.at}${r.failures ? ` · ${r.failures} failed in a row` : ''}${r.lastRun ? ` · last ran ${fmtDate(r.lastRun)}` : ''}` }))
+        const side = Object.assign(document.createElement('span'), { className: 'st', textContent: r.enabled ? 'On' : 'Off' })
+        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: r.enabled ? 'Turn off' : 'Turn on', style: 'margin-left:8px;padding:4px 10px;font-size:10px' })
+        b.addEventListener('click', async () => { await fetch(`/api/routines/${r.id}/toggle`, { method: 'POST' }); refresh() })
+        side.append(b)
+        row.append(Object.assign(document.createElement('span'), { className: 'g', textContent: r.enabled ? '●' : '·' }), body, side)
+        return row
+      }), ...((st.routines || []).length ? [] : [Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Hold and say "every Friday at 4 pm, draft my weekly update" to add one.' })]))
       const desk = $('desk')
       desk.replaceChildren(...(st.desk.length ? st.desk.slice(0, 12).map((r) => {
         const row = document.createElement('div')
