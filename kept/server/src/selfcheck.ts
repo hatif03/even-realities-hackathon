@@ -9,6 +9,7 @@ import { createDesk } from './desk.ts'
 import { randomBytes } from 'node:crypto'
 import { getSecret, putSecret, unseal } from './secrets.ts'
 import { cardFor, keyOf, routeTelegram } from './cards.ts'
+import { createJobs, type Job, type JobCtx } from './jobs.ts'
 import { localHHMM, plan, sayTime, scheduleCard, zonedToUtc } from './scheduler.ts'
 import type { Detected } from './detector.ts'
 import { openDb } from './db.ts'
@@ -200,6 +201,96 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   assert.deepEqual([c.approval && c.approval.kind, c.approval && c.approval.payload.attendees], ['calendar.insert', ['sam@acme.com']])
   const hold = scheduleCard(p, [review], { tz, who: '', email: null, dayStart: at('09:00'), dayEnd: at('18:00'), title: 'Meeting' })
   assert.deepEqual([hold.actions[0].label, hold.approval && hold.approval.payload.attendees], ['Hold 13:20', []])
+}
+
+// Jobs: steps memoised, restart resumes after the last finished step, retries with backoff then fails,
+// needs_input parks and resumes on an answer, cancel stops at the next step, step cap, result written once.
+{
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const until = async (fn: () => boolean, ms = 2000) => {
+    for (const t0 = Date.now(); !fn(); ) {
+      if (Date.now() - t0 > ms) throw new Error('timed out waiting')
+      await sleep(10)
+    }
+  }
+  const db = openDb(':memory:')
+  const calls: Record<string, number> = {}
+  const count = (k: string) => (calls[k] = (calls[k] ?? 0) + 1)
+  let hang = true
+  let failures = 0
+  const changes: string[] = []
+  const runners = {
+    ok: async (c: JobCtx) => {
+      const a = await c.step('a', async () => (count('a'), 1))
+      c.progress('halfway')
+      const b = await c.step('b', async () => (count('b'), a + 1))
+      return { summary: [`b=${b}`], url: 'https://doc' }
+    },
+    resumable: async (c: JobCtx) => {
+      await c.step('one', async () => count('one'))
+      await c.step('two', async () => {
+        count('two')
+        if (hang) await new Promise(() => {}) // the "crash": this attempt never finishes
+      })
+      return { summary: ['resumed'] }
+    },
+    flaky: async () => {
+      failures++
+      throw new Error('upstream 503')
+    },
+    asks: async (c: JobCtx) => {
+      const which = await c.ask('which', 'Which Acme?', ['acme.com', 'acme.io'])
+      return { summary: [`chose ${which}`] }
+    },
+    slow: async (c: JobCtx) => {
+      for (let i = 0; i < 50; i++) await c.step(`s${i}`, async () => sleep(5))
+      return { summary: ['never'] }
+    },
+  }
+  const opts = { backoffMs: 5, onChange: (j: Job) => changes.push(`${j.title}:${j.status}`) }
+  const first = createJobs(db, runners, opts)
+
+  const ok = first.enqueue('ok', 'OK', {})
+  await until(() => first.get(ok)?.status === 'done')
+  assert.deepEqual(first.get(ok)!.result, { summary: ['b=2'], url: 'https://doc' })
+  assert.equal(changes.filter((c) => c === 'OK:done').length, 1, 'terminal outcome announced once')
+
+  const r = first.enqueue('resumable', 'R', {})
+  await until(() => calls.two === 1)
+  first.stop() // the server dies mid-step "two"
+  hang = false
+  const second = createJobs(db, runners, opts) // restart: "running" rows are resumed
+  await until(() => second.get(r)?.status === 'done')
+  assert.deepEqual([calls.one, calls.two], [1, 2], 'finished steps never run twice; the interrupted one reruns')
+
+  const f = second.enqueue('flaky', 'F', {})
+  await until(() => second.get(f)?.status === 'failed')
+  assert.equal(failures, 3, 'retried up to maxAttempts')
+  assert.equal(second.get(f)!.error, 'upstream 503')
+
+  const q = second.enqueue('asks', 'Q', {})
+  await until(() => second.get(q)?.status === 'needs_input')
+  assert.deepEqual(second.get(q)!.question?.choices, ['acme.com', 'acme.io'])
+  assert.ok(second.answer(q, 'acme.io'))
+  await until(() => second.get(q)?.status === 'done')
+  assert.deepEqual(second.get(q)!.result?.summary, ['chose acme.io'])
+  assert.equal(second.answer(q, 'again'), false, 'answers only a waiting job')
+
+  const s = second.enqueue('slow', 'S', {})
+  await until(() => (second.get(s)?.steps ?? 0) >= 3)
+  assert.ok(second.cancel(s))
+  await sleep(60)
+  assert.equal(second.get(s)!.status, 'cancelled', 'cancel sticks; the runner stops at its next step')
+  const before = second.get(s)!.steps
+  await sleep(40)
+  assert.equal(second.get(s)!.steps, before, 'no steps after cancel')
+
+  const capped = createJobs(openDb(':memory:'), runners, { ...opts, maxSteps: 4 })
+  const c = capped.enqueue('slow', 'C', {})
+  await until(() => capped.get(c)?.status === 'failed')
+  assert.match(capped.get(c)!.error ?? '', /step cap/)
+  second.stop()
+  capped.stop()
 }
 
 // Speech → Quiet lens; 20 s (here 30 ms) of silence → back to the Glance.
