@@ -161,6 +161,8 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   assert.equal(p.card.head, 'YOU SAID · tonight')
   assert.equal(dueText('2026-12-04'), 'by Fri 4 Dec')
   assert.equal(dueText('by Friday'), 'by Friday')
+  assert.equal(dueText('2026-11-30T00:00'), 'by Mon 30 Nov')
+  assert.equal(dueText('Friday 2026-12-04'), 'by Fri 4 Dec')
   assert.equal(p.approval?.label, 'Sending to Sam')
   assert.deepEqual(p.card.actions.map((a) => a.id), ['send', 'edit', 'later', 'drop'])
   assert.ok((p.card.detail ?? '').startsWith('Telegram → Sam Okafor\n"Hi Sam'))

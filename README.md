@@ -2,7 +2,7 @@
 
 <img src="docs/media/banner.png" alt="Kept: promises, kept before the conversation ends. An AI assistant for Even Realities G2 glasses." width="100%">
 
-**[Watch the demo (3 min)](docs/media/kept-demo.mp4)** · **[What it does](#what-it-does)** · **[How it works](#how-it-works)** · **[Try it](#try-it)** · **[Tests](#tests)** · **[Submission](SUBMISSION.md)**
+**[Watch the demo (2:50)](docs/media/kept-demo.mp4)** · **[What it does](#what-it-does)** · **[How it works](#how-it-works)** · **[Try it](#try-it)** · **[Tests](#tests)** · **[Submission](SUBMISSION.md)**
 
 Heads Up: Even Realities Hackathon · **AI Assistants & Work** + **Messaging & News** (+ Best Telegram integration)
 
@@ -104,7 +104,7 @@ The lens shows a pairing code. Type it on the dashboard, then connect Google, Te
 | `npm run check` (server) | Approvals, undo, restart reconciliation, jobs (resume, retry, cancel, questions), routines, scheduler, Telegram and email routing, reply and inbox cards, secrets, HTTP + WebSocket end to end |
 | `npm run check` (glasses) | All 16 layouts through the SDK validator, strict overflow and the firmware glyph set |
 | `npm run smoke` | Live services: Deepgram, the model, Calendar, Gmail, Drive, the bot, the Telegram account, Crustdata |
-| `npm run scenarios` | Real taps through the simulator on the real stack, with a screenshot of every step: **[latest run](docs/hackathon/test/scenarios.md)** |
+| `npm run scenarios` | 22 flows with real taps through the simulator on the real stack, a screenshot of every step: **[latest run, 22/22](docs/hackathon/test/scenarios.md)** |
 
 ## Tracks
 

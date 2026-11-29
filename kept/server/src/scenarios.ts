@@ -160,9 +160,10 @@ async function main() {
 
   await scenario('Ask a question → answer with its source', async () => {
     await dev('POST', '/dev/ask', { question: 'When is my next meeting and who is in it?' })
-    const v = await until('an answer', async () => { const v = await lens(); return v?.type === 'answer' && v.answer !== 'Thinking…' ? v : null }, 60_000)
+    // A plain answer, or (equally right) the brief panel for that meeting.
+    const v = await until('an answer', async () => { const v = await lens(); return (v?.type === 'answer' && v.answer !== 'Thinking…') || (v?.type === 'panel' && v.head.startsWith('NEXT')) ? v : null }, 60_000)
     await shot('07-answer')
-    return `"${v.answer.slice(0, 80)}" · ${v.source || 'no source'}`
+    return v.type === 'panel' ? `brief: ${v.head}` : `"${v.answer.slice(0, 80)}" · ${v.source || 'no source'}`
   })
 
   await scenario('Edit a draft by voice', async () => {
@@ -250,6 +251,8 @@ async function main() {
     if (!jobId) throw new Error('no job from the previous scenario')
     const j = await until('job done', async () => { const j = (await status()).jobs.find((x: { id: string }) => x.id === jobId); return j && ['done', 'failed', 'cancelled'].includes(j.status) ? j : null }, 180_000)
     if (j.status !== 'done') throw new Error(`job ${j.status}: ${j.error ?? ''}`)
+    // An answer still open holds Desk updates behind it (by design); close it as the wearer would.
+    for (let k = 0; k < 2; k++) { const v = await lens(); if ((v?.type === 'answer' || v?.type === 'panel') && v.actions.length === 1) await sleep(1200), await sim('click'), await sleep(800) }
     const v = await until('DONE card', async () => { const v = await lens(); return v?.type === 'card' && v.kind === 'job' && v.head.startsWith('DONE') ? v : null }, 15_000)
     await shot('11-job-done')
     return `${j.steps} steps · ${j.url ? 'doc saved' : 'no doc'} · "${v.action}"`

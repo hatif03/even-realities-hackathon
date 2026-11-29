@@ -74,6 +74,8 @@ recordings/
 *.mov
 *.mkv
 *.webm
+# the final 6 MB cut is kept as a backup to the YouTube link
+!docs/media/kept-demo.mp4
 
 # ── Editors and OS ──────────────────────────────────────────────────────────
 .idea/

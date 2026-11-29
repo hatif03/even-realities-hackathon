@@ -13,7 +13,7 @@ export const AUTO_CONFIDENCE = 0.8 // below this, nothing interrupts the wearer 
 
 // The model sometimes gives a date ("2026-12-04") rather than words ("by Friday"); the lens shows a day.
 export const dueText = (d: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(d) ? `by ${new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${d}T00:00:00Z`))}` : d
+  /\d{4}-\d{2}-\d{2}/.test(d) ? `by ${new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${/\d{4}-\d{2}-\d{2}/.exec(d)![0]}T00:00:00Z`))}` : d
 
 export function cardFor(i: Detected): { card: NewCard; approval?: NewApproval } {
   const to = i.who || 'them'
