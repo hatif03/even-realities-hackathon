@@ -161,7 +161,7 @@ async function main() {
   await scenario('Ask a question → answer with its source', async () => {
     await dev('POST', '/dev/ask', { question: 'When is my next meeting and who is in it?' })
     // A plain answer, or (equally right) the brief panel for that meeting.
-    const v = await until('an answer', async () => { const v = await lens(); return (v?.type === 'answer' && v.answer !== 'Thinking…') || (v?.type === 'panel' && v.head.startsWith('NEXT')) ? v : null }, 60_000)
+    const v = await until('an answer', async () => { const v = await lens(); return (v?.type === 'answer' && v.answer !== 'Thinking…') || (v?.type === 'panel' && /^(NEXT|BRIEF)/.test(v.head)) ? v : null }, 60_000)
     await shot('07-answer')
     return v.type === 'panel' ? `brief: ${v.head}` : `"${v.answer.slice(0, 80)}" · ${v.source || 'no source'}`
   })

@@ -19,7 +19,7 @@ import { factLine } from './crustdata.ts'
 import { briefColumns } from './panels.ts'
 import { plausibleMessage } from './llm.ts'
 import { startMulti } from './multi.ts'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join as joinPath } from 'node:path'
 import { isAutomated, mailCard, telegramCard } from './inbox.ts'
@@ -484,5 +484,8 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   srv.close()
   delete process.env.KEPT_MULTI
 }
+
+// The dashboard's script must parse: one stray apostrophe once left the pairing page dead for everyone.
+new Function(/<script>([\s\S]*)<\/script>/.exec(readFileSync(new URL('../web/pair.html', import.meta.url), 'utf8'))![1])
 
 console.log('server selfcheck: ok')

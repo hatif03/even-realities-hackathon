@@ -106,7 +106,7 @@ Every person who pairs with https://13-205-215-243.sslip.io gets **their own pri
      ```
 2. **Pair.** The lens shows a six-digit code. Open **https://13-205-215-243.sslip.io** on your phone or laptop and type it. The glasses connect, and the dashboard signs you in.
 3. **Connect your accounts** on the dashboard. Each is optional:
-   - **Google** (Calendar, Gmail, Drive): click **Connect**. Google warns the app isn't verified yet: choose *Advanced → Go to Kept*, then **Allow**.
+   - **Google** (Calendar, Gmail, Drive): click **Connect**. Google warns the app isn't verified yet: choose *Advanced → Go to sslip.io (unsafe)*, then scroll down and **Continue**.
    - **Telegram account:** **Log in** with your phone number, then the code Telegram sends you, then your 2FA password if you use one.
    - **Notion:** create an internal integration at [notion.so/profile/integrations](https://www.notion.so/profile/integrations). Paste its token in the **Notion** field, then share a page with it in Notion (••• → Connections).
 4. **Try it.** See [What to try](#what-to-try) below.
@@ -179,7 +179,8 @@ cd glasses && npm run simulate  # the official Even Hub simulator; it loads the 
 | Menu → **Brief** / **Status** / **Inbox** | The next meeting's brief / your Notion projects / one card per unread email |
 | Ask *"Research Notion and draft a one-pager on how they price teams"* | *Started*, and later a **DONE** card, with a Google Doc in Drive `/Kept/research` |
 | Ask *"Every Friday at 4 pm, draft my weekly update"* | A routine, listed on the dashboard |
-| Message your bot *"What's blocked on my projects?"* | An answer in Telegram; anything that would send comes with Send / Later / Drop |
+| Ask *"What's on my Notion board?"* | Your projects: what's blocked, in progress and due |
+| Run it yourself (B) with a bot token, and message your bot *"What's blocked on my projects?"* | An answer in Telegram; anything that would send comes with Send / Later / Drop |
 
 To test without a microphone, or to script it, inject speech with your `DEBUG_TOKEN`:
 
