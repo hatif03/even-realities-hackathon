@@ -36,6 +36,7 @@ Heads Up hackathon (Even Realities × TVM Ventures × Daos Hub): **AI Assistants
 | **Brief**: next meeting → Calendar + Crustdata + Telegram + Gmail + Notion → a two-column lens panel | |
 | **Status**: Notion Projects database → counts, blockers, next due (no AI) | |
 | **Routines**: a brief ~10 min before every meeting; spoken weekly/daily routines run as jobs | |
+| **Kept's own computer**: a task that needs the web or a calculation borrows a CreateOS sandbox (`CREATEOS_API_KEY` + the `createos` CLI signed in), then deletes it | |
 
 ## Layout
 

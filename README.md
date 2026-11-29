@@ -39,6 +39,7 @@ Every row is the hackathon's **read and write**: something worth a glance, then 
 | **ADD TASK** · "Send Dana the DPA template" | **Add** | A Notion row, behind the same tap |
 | "Started: Research Notion" … **DONE** · 3-line summary | Keep walking | Durable background job → Google Doc in Drive `/Kept` |
 | Routines: "every Friday at 4, draft my weekly update" | Say it once | Runs as a job on schedule; on/off on the dashboard |
+| "Read Notion's pricing page and work out what 20 seats cost a year" | Keep walking | **Kept's own computer**: the job borrows a CreateOS sandbox, reads the page and runs a script there, then deletes the sandbox |
 
 **Glasses off?** Chat with **@KeptBot** on Telegram, by text or voice note: the same questions, jobs, briefs and tasks. Anything that would send asks there first, with Send / Later / Drop buttons.
 
@@ -69,6 +70,7 @@ flowchart LR
 
 - **One thing on screen.** Every lens screen is one card, panel or answer on the 576×288 canvas. Hierarchy comes from brightness alone, and a 5×7 dot-matrix face is used for the clock, codes and SENT. All 16 layouts pass the SDK validator and a firmware-glyph check ([design system](docs/hackathon/design/kept-ui.md)).
 - **Approvals you can trust.** Each send moves pending → holding (5 s undo) → executing → sent. The executor sends exactly the approved version and claims it atomically, so a double tap can't send twice. After a crash mid-send the outcome is marked *unknown* and never blindly retried.
+- **Its own computer.** When a task needs a real machine (public web pages, a calculation), any agent borrows a fresh CreateOS sandbox, uses it and deletes it. The sandbox never holds your accounts, and what comes back is treated as untrusted text. Ask on the lens, @KeptBot and routines all hand such work to background tasks, which have the computer. At most 2 sandboxes run at once on a server.
 - **Long-running work on a foreground-only device.** G2 plugins can't run in the background or push, so jobs run on the server with per-step checkpoints. They resume after a restart without repeating steps, retry with backoff, park with a question, and finish on the lens, in Telegram and in Drive ([research](docs/hackathon/research/long-running-agents.md)).
 - **Privacy.** Audio is never stored, and the transcript lives in RAM for 120 seconds. Tokens are sealed with AES-256-GCM. Message text is wrapped as untrusted data in every prompt.
 

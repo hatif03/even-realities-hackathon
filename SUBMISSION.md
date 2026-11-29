@@ -38,6 +38,7 @@ Kept runs on Even G2 glasses as an Even Hub plugin, with a small server.
 - **Ask your own work.** Hold to talk. Answers come from your Gmail, Telegram, Calendar and Notion, and name their source.
 - **Tasks by voice.** "Add a task…" becomes a row on your Notion board.
 - **Hand off long work.** Research and drafts run as background jobs that survive restarts and land as Google Docs in Drive.
+- **Its own computer.** When a task needs one, the agent spins up a CreateOS sandbox to read public web pages or run a script, then deletes it. Your accounts never go there.
 - **Routines.** "Every Friday at 4, draft my weekly update."
 - **Glasses off?** Chat with @KeptBot on Telegram by text or voice note. Anything that would send asks first, with buttons.
 
@@ -49,6 +50,7 @@ Install `kept.ehpk` from the [latest release](https://github.com/hatif03/even-re
 - **Server:** Node 24 and TypeScript, SQLite and WebSockets.
 - **Approvals:** an approval state machine with exactly-once sends.
 - **Background work:** durable jobs with checkpoints, and routines.
+- **Kept's computer:** CreateOS sandboxes, borrowed per task.
 - **Speech and AI:** Deepgram (speech) and the IFM K2 model (OpenAI-compatible).
 - **Integrations:** Google Workspace (Gmail, Calendar, Drive, People), Telegram (your account via MTProto, plus a bot), the Notion API and Crustdata.
 - **Hosting:** a multi-user server on AWS Lightsail where each person gets a private space.
