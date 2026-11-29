@@ -25,3 +25,26 @@ node banner.ts                      # docs/media/banner.png
 ```
 
 Waiting is compressed in the edit. Each distinct lens frame is held for its real duration, clamped to 0.3–4.2 s, so a model thinking for eight seconds becomes about four. Animations like the undo bar keep their real pace. Needs ffmpeg on PATH and a Chromium (`KEPT_CHROMIUM`, or Playwright's cache).
+
+## Version 2: real app screens and a voiceover (`docs/media/kept-demo.mp4`)
+
+```sh
+npm run demo:seed -- --meeting-in=10                        # in kept/server, with the server in recording mode:
+KEPT_DEMO_PEER="Acme pilot" KEPT_INBOX_QUERY="from:acme.example is:unread" npm run dev
+# a Chrome signed in to Google, Notion and Telegram Web, with --remote-debugging-port=9333 and its own profile (demo/.chrome)
+node --env-file=../kept/.env record2.ts                     # the Acme story: lens frames + app screens → capture2/
+node --env-file=../kept/.env prepare-vo.ts                  # vo/raw/* → mastered vo/master/*.wav + word timings
+node render2.ts                                             # out/kept-demo.mp4 (+ out/kept-demo-voice-only.mp4)
+```
+
+- **Recording mode is locked to the demo world.** Telegram resolves only to the "Acme pilot" chat, and emails go only to the demo meeting's guests.
+- **Voice master, per take:**
+  1. rumble cut
+  2. noise reduction
+  3. trim of dead air
+  4. de-ess
+  5. 3:1 compression
+  6. presence EQ
+  7. loudness to -16 LUFS, peaks at -1.5 dBTP
+- **Captions** use the script's exact words, timed by aligning them to a Deepgram transcript of each take.
+- **The music bed** is generated here (four sine-voice chords, cross-faded, low-passed, a little echo), so nothing is licensed. It ducks about 10 dB under the voice through a sidechain compressor. Soft swooshes mark each new section, and a limiter keeps peaks under -1 dBTP.

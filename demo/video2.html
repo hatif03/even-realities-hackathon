@@ -33,7 +33,10 @@
   #feed .item .v { font-size: 25px; }
   #cap { left: 96px; top: 790px; width: 1728px; }
   #head { font-size: 60px; font-weight: 650; letter-spacing: -.015em; line-height: 1.08; } #head span { display: inline-block; white-space: pre; }
-  #sub { margin-top: 14px; font-size: 28px; color: var(--mute); line-height: 1.35; }
+  #sub { margin-top: 16px; font-size: 30px; line-height: 1.35; min-height: 41px; }
+  #sub .w { color: var(--fg); } #sub .u { color: #5c5c58; }
+  .chips { display: flex; gap: 14px; justify-content: center; margin-top: 30px; } .chips span { font-size: 26px; padding: 10px 20px; border: 1px solid #2a2a28; border-radius: 999px; }
+  .eyebrow { font-size: 20px; color: var(--mute); }
   #foot { left: 96px; bottom: 36px; font-size: 12px; color: var(--dim); }
   #full { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
   .quote { font-size: 76px; font-weight: 600; letter-spacing: -.02em; } .line2 { margin-top: 24px; font-size: 40px; color: var(--mute); }
@@ -64,7 +67,8 @@ const CHAPTERS = {
   telegram: ['10', 'Glasses off', 'Glasses off? Kept lives in Telegram.', 'Chat or send a voice note. Anything that sends asks first, with buttons.', '10-telegram', 15],
 }
 const APPS = { gmail: ['Gmail', '#ea4335', '#fff'], calendar: ['Google Calendar', '#4285f4', '#fff'], notion: ['Notion', '#e9e9e7', '#fff'], docs: ['Google Docs', '#4285f4', '#f1f3f4'], telegram: ['Telegram', '#2aabee', '#9cc49a'], bot: ['Telegram · @KeptBot', '#2aabee', '#9cc49a'], dashboard: ['Kept dashboard', '#6dff86', '#000'] }
-const INTRO_MIN = 11, OUTRO_MIN = 13, MIN_HOLD = 0.3, MAX_HOLD = 4.0, APP_HOLD = 2.4
+const INTRO_MIN = 9, OUTRO_MIN = 12, MIN_HOLD = 0.3, MAX_HOLD = 4.0, APP_HOLD = 2.4
+const HOOK_AT = 0.4, CH_AT = 0.45, CLOSE_AT = 0.5 // where each voiceover line starts in its section
 let plan = null
 
 // Real capture time → video time. Lens frames and app screens share one timeline: each point is held for
@@ -109,14 +113,15 @@ function placeImg(app, img) {
   return `width:${w}px;height:${h}px;left:${(W - w) / 2}px;top:${(H - h) / 2}px`
 }
 
-window.init = async function (story, dots, vo) {
+window.init = async function (story, dots, vo, caps = {}) {
   const load = (src) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src })
   const chapters = []
-  const intro = Math.max(INTRO_MIN, (vo['00-hook'] ?? 0) + 1.2)
+  const hookEnd = caps['00-hook']?.at(-1)?.e ?? vo['00-hook'] ?? 0
+  const intro = Math.max(INTRO_MIN, HOOK_AT + hookEnd + 2.4) // the logo and tagline get a beat after the last word
   let t = intro
   for (const s of story) {
     const c = CHAPTERS[s.name]
-    const target = vo[c[4]] ? vo[c[4]] + 0.9 : c[5] + 0.6
+    const target = vo[c[4]] ? CH_AT + vo[c[4]] + 0.9 : c[5] + 0.6
     const m = mapScene(s, target)
     for (const p of m.pts) {
       if (p.lens) p.img = await load(`capture2/${p.lens.file}`)
@@ -126,8 +131,9 @@ window.init = async function (story, dots, vo) {
     chapters.push({ name: s.name, start: t, ...m, feed })
     t += m.dur
   }
-  const outro = Math.max(OUTRO_MIN, (vo['11-close'] ?? 0) + 1.5)
-  plan = { chapters, intro, outro: t, total: t + outro, dots }
+  const closeEnd = caps['11-close']?.at(-1)?.e ?? vo['11-close'] ?? 0
+  const outro = Math.max(OUTRO_MIN, CLOSE_AT + closeEnd + 3.2)
+  plan = { chapters, intro, outro: t, total: t + outro, dots, caps }
   $('app').innerHTML = `
     <div id="top" class="abs"><div id="brand">${dots.svg}<span class="mono">for Even Realities G2</span></div><div id="chapter" class="mono"><span id="chap"></span><div id="pips">${story.map(() => '<i></i>').join('')}</div></div></div>
     <div id="stage" class="abs"><canvas id="lens" width="836" height="418"></canvas><div id="off" class="abs mono">Glasses off</div></div>
@@ -143,8 +149,8 @@ window.init = async function (story, dots, vo) {
 
 window.summary = () => `intro ${plan.intro.toFixed(1)} · ` + plan.chapters.map((c) => `${c.name} ${c.start.toFixed(1)}+${c.dur.toFixed(1)}`).join(' · ') + ` · outro ${plan.outro.toFixed(1)} · total ${plan.total.toFixed(1)}`
 window.voPlan = () => {
-  const at = { '00-hook': 0.4, '11-close': plan.outro + 0.5 }
-  for (const c of plan.chapters) at[CHAPTERS[c.name][4]] = c.start + 0.35
+  const at = { '00-hook': HOOK_AT, '11-close': plan.outro + CLOSE_AT }
+  for (const c of plan.chapters) at[CHAPTERS[c.name][4]] = c.start + CH_AT
   return at
 }
 
@@ -153,50 +159,84 @@ function setHead(text, t0, t, out) {
   $('head').innerHTML = words.map((w, i) => { const a = fade(t, t0 + 0.15 + i * 0.045, 0.4) * (1 - fade(t, out, 0.3)); return `<span style="opacity:${a};transform:translateY(${(1 - a) * 18}px)">${esc(w)}${i < words.length - 1 ? ' ' : ''}</span>` }).join('')
 }
 
+// Captions: the script's words, grouped into short phrases; spoken words bright, the rest dim.
+function phrases(words) {
+  const out = []
+  let cur = []
+  for (const w of words) {
+    cur.push(w)
+    if (/[.?!…]$/.test(w.w) || (/[,:;]$/.test(w.w) && cur.length >= 4) || cur.length >= 9) (out.push(cur), (cur = []))
+  }
+  if (cur.length) out.push(cur)
+  return out
+}
+function caption(words, tau) {
+  if (!words?.length || tau < words[0].s - 0.15) return ''
+  const ps = phrases(words)
+  const p = ps.findLast((x) => x[0].s - 0.15 <= tau) ?? ps[0]
+  if (tau > p.at(-1).e + 1.2 && p === ps.at(-1)) return ''
+  return p.map((w) => `<span class="${w.s <= tau ? 'w' : 'u'}">${esc(w.w)}</span>`).join(' ')
+}
+const wordAt = (words, re, from = 0) => (words ?? []).slice(from).find((w) => re.test(w.w.toLowerCase()))
+
 window.renderAt = function (t) {
   const P = plan, full = $('full')
   const chrome = ['top', 'stage', 'lensLabel', 'strip', 'win', 'feed', 'cap', 'foot']
   const show = (ids, on) => ids.forEach((id) => ($(id).style.display = on ? '' : 'none'))
+  const dotsSvg = (start, spread, size = 26) => `<svg width="${P.dots.cols * size}" height="${7 * size}" fill="currentColor">${P.dots.on.map(([x, y], i) => `<circle cx="${(x + .5) * size}" cy="${(y + .5) * size}" r="${size * .32}" opacity="${fade(t, start + ((i * 37) % P.dots.on.length) / P.dots.on.length * spread, .25)}"/>`).join('')}</svg>`
+
+  // ── intro, choreographed to the hook ──
   if (t < P.intro) {
     show(chrome, false); full.style.display = 'flex'
+    const h = P.caps['00-hook'] ?? []
+    const T = (w, d) => (w ? HOOK_AT + w.s : d)
+    const ill = wordAt(h, /^i'?ll/), tonight = wordAt(h, /^tonight/), then = wordAt(h, /^then/), and = wordAt(h, /^and/), thisW = wordAt(h, /^this/), keptW = wordAt(h, /^kept/)
     const q = '“I’ll send it tonight.”'
-    const typed = q.slice(0, Math.floor(clamp((t - 0.3) / 1.4, 0, 1) * q.length))
-    const a1 = 1 - fade(t, 5.0, 0.5)
-    const kept = P.dots.on.map(([x, y], i) => `<circle cx="${(x + .5) * 26}" cy="${(y + .5) * 26}" r="${26 * .32}" opacity="${fade(t, 5.4 + ((i * 37) % P.dots.on.length) / P.dots.on.length * 1.2, .25)}"/>`).join('')
-    full.innerHTML = t < 5.5
-      ? `<div style="opacity:${a1}"><div class="quote">${esc(typed)}<span style="opacity:${Math.floor(t * 2) % 2}">|</span></div><div class="line2" style="opacity:${fade(t, 2.4)}">Then the next meeting started.</div><div class="line2" style="opacity:${fade(t, 3.5)};color:var(--fg)">It never happened.</div></div>`
-      : `<div><svg width="${P.dots.cols * 26}" height="${7 * 26}" fill="currentColor">${kept}</svg></div><div class="tag" style="opacity:${fade(t, 7.0)}">Promises, kept before the conversation ends.</div><div class="tag2 mono" style="opacity:${fade(t, 7.8)}">An AI chief of staff for Even Realities G2</div>`
+    const t0 = T(ill, 0.4), t1 = tonight ? HOOK_AT + tonight.e : 1.9
+    const typed = q.slice(0, Math.ceil(clamp((t - t0 + 0.1) / Math.max(t1 - t0, 0.5), 0, 1) * q.length))
+    const tLogo = T(thisW, 5.2) - 0.15, tTag = (keptW ? HOOK_AT + keptW.e : 6.4) + 0.3
+    full.innerHTML = t < tLogo
+      ? `<div style="opacity:${1 - fade(t, tLogo - 0.35, 0.3)}"><div class="quote">${esc(typed)}<span style="opacity:${t < t1 + 0.6 ? Math.floor(t * 2.5) % 2 : 0}">|</span></div><div class="line2" style="opacity:${fade(t, T(then, 2.4) - 0.1)}">Then the next meeting starts…</div><div class="line2" style="opacity:${fade(t, T(and, 3.4) - 0.1)};color:var(--fg)">…and it never happens.</div></div>`
+      : `<div>${dotsSvg(tLogo, 0.9)}</div><div class="tag" style="opacity:${fade(t, tTag)}">Promises, kept before the conversation ends.</div><div class="tag2 mono" style="opacity:${fade(t, tTag + 0.6)}">An AI chief of staff for Even Realities G2</div>`
     return
   }
+  // ── outro, choreographed to the close ──
   if (t >= P.outro) {
-    const lt = t - P.outro, L = P.total - P.outro
+    const lt = t - P.outro
     show(chrome, false); full.style.display = 'flex'
-    const a = L * 0.33, b = L * 0.66
-    full.innerHTML = lt < a
-      ? `<div style="opacity:${1 - fade(lt, a - .4, .4)}"><div class="quote" style="opacity:${fade(lt, .1)}">Read. Then act in one tap.</div><div class="svc mono" style="opacity:${fade(lt, .9)}">Telegram · Gmail · Calendar · Drive · Notion</div></div>`
-      : lt < b
-        ? `<div class="rows" style="opacity:${1 - fade(lt, b - .4, .4)}">${['Nothing sends without your tap.', 'Audio is never stored.', 'Long jobs survive restarts.'].map((r, i) => `<div style="opacity:${fade(lt, a + .2 + i * .45)}">${r}</div>`).join('')}</div>`
-        : `<div style="opacity:${fade(lt, b + .1)}">${P.dots.big}</div><div class="tag" style="opacity:${fade(lt, b + .6)}">hatif03.github.io/even-realities-hackathon</div><div class="tag2 mono" style="opacity:${fade(lt, b + 1.1)}">Heads Up · AI Assistants &amp; Work · Messaging &amp; News</div>`
+    const c = P.caps['11-close'] ?? []
+    const T = (w, d) => (w ? CLOSE_AT + w.s : d)
+    const on = wordAt(c, /^on$/), and = wordAt(c, /^and$/, c.findIndex((w) => /notion/i.test(w.w)) + 1), nothingW = wordAt(c, /^nothing/)
+    const tSvc = T(on, 3.6), tSafe = T(and ?? nothingW, 11.5), tEnd = CLOSE_AT + (c.at(-1)?.e ?? 13) + 0.5
+    const svc = ['Telegram', 'Gmail', 'Calendar', 'Drive', 'Notion'].map((n) => `<span style="opacity:${fade(lt, T(wordAt(c, new RegExp('^' + n.toLowerCase())), tSvc + 1) - 0.05, .3)}">${n}</span>`).join('')
+    full.innerHTML = lt < tSvc - 0.2
+      ? `<div style="opacity:${1 - fade(lt, tSvc - 0.5, 0.3)}"><div>${dotsSvg(P.outro + CLOSE_AT - 0.1, 0.5)}</div><div class="tag" style="opacity:${fade(lt, T(wordAt(c, /^promises/), 0.8))}">Promises, kept before the conversation ends.</div></div>`
+      : lt < tSafe - 0.2
+        ? `<div style="opacity:${fade(lt, tSvc - 0.2, .3) * (1 - fade(lt, tSafe - 0.5, 0.3))}"><div class="eyebrow mono">On Even Realities G2, with</div><div class="chips">${svc}</div></div>`
+        : lt < tEnd
+          ? `<div class="quote" style="opacity:${fade(lt, tSafe - 0.2, .3) * (1 - fade(lt, tEnd - 0.3, 0.3))}">And nothing sends without your tap.</div>`
+          : `<div style="opacity:${fade(lt, tEnd)}">${P.dots.big}</div><div class="tag" style="opacity:${fade(lt, tEnd + 0.3)}">hatif03.github.io/even-realities-hackathon</div><div class="tag2 mono" style="opacity:${fade(lt, tEnd + 0.7)}">Heads Up · AI Assistants &amp; Work · Messaging &amp; News</div>`
     return
   }
+  // ── chapters ──
   full.style.display = 'none'
   show(['top', 'stage', 'lensLabel', 'cap', 'foot'], true)
   const ci = P.chapters.findIndex((c, i) => t >= c.start && t < (P.chapters[i + 1]?.start ?? P.outro))
   const c = P.chapters[ci], lt = t - c.start
-  const [num, title, head, sub] = CHAPTERS[c.name]
+  const [num, title, head, , voName] = CHAPTERS[c.name]
   $('chap').textContent = `${num} / 10 · ${title}`
   document.querySelectorAll('#pips i').forEach((p, i) => p.classList.toggle('on', i === ci))
   setHead(head, 0, lt, c.dur - 0.35)
-  $('sub').style.opacity = fade(lt, 0.6) * (1 - fade(lt, c.dur - 0.35, 0.3))
-  $('sub').textContent = sub
+  $('sub').innerHTML = caption(P.caps[voName], lt - CH_AT)
+  // Scene fades: in over 0.3 s, out over the last 0.25 s.
+  const scene = Math.min(fade(lt, 0, 0.3), 1 - fade(lt, c.dur - 0.25, 0.25))
+  for (const id of ['stage', 'lensLabel', 'strip', 'win', 'feed']) $(id).style.opacity = scene
   $('off').style.display = c.name === 'telegram' ? 'flex' : 'none'
-  // lens: the latest real frame
   const lensPts = c.pts.filter((p) => p.lens && p.img)
   const lp = lensPts.findLast((p) => p.at <= lt) ?? lensPts[0]
   const ctx = $('lens').getContext('2d')
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 836, 418)
   if (lp) ctx.drawImage(lp.img, 0, 0, 836, 418)
-  // app window: the latest real app screen, cross-faded
   const appPts = c.pts.filter((p) => p.app && p.img)
   const cur = appPts.findLast((p) => p.at <= lt)
   const feedNow = c.feed.filter((x) => x.at <= lt)
@@ -204,12 +244,14 @@ window.renderAt = function (t) {
     const prev = appPts[appPts.indexOf(cur) - 1]
     const [name, dot, bg] = APPS[cur.app.app]
     $('win').style.display = ''; $('feed').style.display = 'none'
-    $('win').style.opacity = appPts.indexOf(cur) === 0 ? fade(lt, cur.at, .35) : 1
+    if (appPts.indexOf(cur) === 0) $('win').style.opacity = scene * fade(lt, cur.at, .35)
     $('appName').textContent = name; $('appDot').style.background = dot
     $('appCap').textContent = (cur.app.caption || '').split(' · ').slice(1).join(' · ')
     const x = fade(lt, cur.at, .35)
+    // A slow push-in while a screen is up: barely noticeable, but it keeps the frame alive.
+    const zoom = (p) => `transform:scale(${1 + 0.035 * clamp((lt - p.at) / Math.max(p.v, 1), 0, 1)});transform-origin:50% 40%`
     $('appBody').style.background = bg
-    $('appBody').innerHTML = (prev && x < 1 ? `<img src="${prev.img.src}" style="${placeImg(prev.app.app, prev.img)};opacity:${1 - x}">` : '') + `<img src="${cur.img.src}" style="${placeImg(cur.app.app, cur.img)};opacity:${prev ? x : 1}">`
+    $('appBody').innerHTML = (prev && x < 1 ? `<img src="${prev.img.src}" style="${placeImg(prev.app.app, prev.img)};${zoom(prev)};opacity:${1 - x}">` : '') + `<img src="${cur.img.src}" style="${placeImg(cur.app.app, cur.img)};${zoom(cur)};opacity:${prev ? x : 1}">`
     $('strip').style.display = ''
     $('strip').innerHTML = feedNow.slice(-2).map((x) => `<div style="opacity:${fade(lt, x.at, .35)}">${x.html}</div>`).join('')
   } else {
