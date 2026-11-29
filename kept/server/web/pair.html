@@ -211,7 +211,7 @@
       const n = st.notion || {}
       show('notionSignIn', Boolean(n.oauth))
       show('notionForm', !n.oauth || notionPaste || (n.own && !n.signedIn))
-      show('notionPasteLink', $('notionForm').hidden)
+      show('notionPasteLink', $('notionForm').hidden && !n.signedIn)
       $('notionState').textContent = n.signedIn ? `Connected · ${n.workspace || 'your Notion'}` : 'Sign in with Notion, then pick the pages Kept may read.'
       $('notionGo').textContent = n.signedIn ? 'Reconnect' : 'Connect Notion'
       if (!$('notionNote').dataset.set) $('notionNote').textContent = n.signedIn ? 'Kept reads only the pages you picked. Reconnect to change them.'
