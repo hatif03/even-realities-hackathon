@@ -73,7 +73,7 @@ cd glasses && npm run simulate                # Even Hub simulator (automation A
 
 The lens shows a 6-digit code. Open <http://localhost:8787> and type it. That signs the dashboard in for 30 days and pairs the lens. From the dashboard, connect Google, link the Telegram bot and log in to your Telegram account.
 
-**Notion:** create a page called "Kept" and share it with your integration (••• → Connections → add it). Then run `npm run notion:seed` in `server/`. It builds a Projects database and two notes pages for Status and Brief.
+**Notion:** on a hosted server (an https `KEPT_PUBLIC_URL`) with `NOTION_CLIENT_ID`/`NOTION_CLIENT_SECRET` set, people click **Connect Notion** on the dashboard; Notion's screen offers the *Kept starter* template (set as the connection's template URL in the developer portal) or a page picker. Running locally, create an **API token** connection at [app.notion.com/developers/connections](https://app.notion.com/developers/connections), put its token in `NOTION_TOKEN`, create a page called "Kept" and share it with the connection (••• → Connections). Then run `npm run notion:seed` in `server/`. It builds a Projects database and two notes pages for Status and Brief.
 
 **Telegram chats on the lens:** on the dashboard, list the chats whose new messages should become cards (names, comma-separated). Nothing else is read.
 

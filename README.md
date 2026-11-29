@@ -19,6 +19,23 @@ Kept listens through your **Even G2** glasses while you talk. It catches what yo
   <sub>Real Even Hub SDK screens from the official simulator 0.9.5, captured by <code>npm run scenarios</code>.</sub>
 </p>
 
+### The working app, on the hosted server
+
+A fresh space on https://13-205-215-243.sslip.io, set up exactly as a judge would: the released `kept.ehpk` bundle in the simulator, paired by code, Google and Notion connected by signing in.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/lens-pair.png" alt="The lens shows a six-digit code and the address to type it at"><br><sub><b>1 · Pair.</b> The glasses show a code; type it at the address on the lens.</sub></td>
+    <td width="50%"><img src="docs/media/lens-status.png" alt="STATUS · Projects · 7 items: 2 blocked, 2 in progress, 1 not started, 2 done, with the blockers named"><br><sub><b>2 · Ask.</b> "What's on my Notion board?" seconds after connecting Notion with Kept's starter.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/notion-connect.png" alt="Notion's own Connect with Kept screen, offering Kept's starter template or a page picker"><br><sub><b>Connect Notion.</b> Notion's own screen: copy Kept's starter, or pick your pages.</sub></td>
+    <td width="50%"><img src="docs/media/lens-card.png" alt="A TEST card on the lens with Send, Later and Drop"><br><sub><b>3 · Approve.</b> <b>Test approval</b> on the dashboard puts a card on the lens. One tap sends.</sub></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/media/dashboard.png" alt="The Kept dashboard: glasses connected, Google connected, Notion connected, one card waiting on the desk" width="640"><br><sub>The dashboard for that space: glasses live, Google and Notion connected, the test card waiting.</sub></p>
+
 ## Who it's for
 
 People whose work is conversations, and whose reputation depends on doing what they said: **product managers, founders, sales leads, executives and investors**. They run 6–12 meetings a day, mostly away from a laptop. Kept is built for the walk between meetings: one card at a time, one tap each.
@@ -108,7 +125,7 @@ Every person who pairs with https://13-205-215-243.sslip.io gets **their own pri
 3. **Connect your accounts** on the dashboard. Each is optional:
    - **Google** (Calendar, Gmail, Drive): click **Connect**. Google warns the app isn't verified yet: choose *Advanced → Go to sslip.io (unsafe)*, then scroll down and **Continue**.
    - **Telegram account:** **Log in** with your phone number, then the code Telegram sends you, then your 2FA password if you use one.
-   - **Notion:** click **Connect Notion**, then on Notion's screen choose the pages Kept may read: your project tracker and notes. A database named like *Projects* powers Status and "add a task".
+   - **Notion:** click **Connect Notion**. On Notion's screen, keep **Use a template provided by the developer** to copy *Kept starter* (a Projects board and two notes pages, all fictional) into your workspace, or choose **Select pages** to use your own. A database named like *Projects* powers Status and "add a task".
 4. **Try it.** See [What to try](#what-to-try) below.
 
 ### B. Run everything yourself
@@ -193,7 +210,7 @@ curl -X POST localhost:8787/dev/say -H "authorization: Bearer $DEBUG_TOKEN" -H "
 ### Troubleshooting
 - **`KEPT_ENC_KEY must be 32 bytes, base64`:** generate one with the command in the table above.
 - **Google says "access blocked":** add your account as a test user, or publish the app (Google Auth Platform → Audience).
-- **Status says "no Projects database":** share a page with your Notion integration, then run `npm run notion:seed`.
+- **Status says "no Projects database":** on the hosted server, click **Reconnect** under Notion and keep Kept's starter (or select the page that holds your board); new pages can take a minute to show up. Running locally, share a page with your API-token connection, then run `npm run notion:seed`.
 - **The lens says "Server unreachable":** the server isn't running, or `VITE_KEPT_SERVER` points somewhere else. The lens retries on its own.
 - **Driving the simulator by script:** its automation API is on `:9898`, and `POST /api/input` needs `content-type: application/json`. Full details are in [kept/README.md](kept/README.md).
 
