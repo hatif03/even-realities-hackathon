@@ -179,7 +179,7 @@
       tile('t-google', !st.google.configured ? { warn: true, v: 'Not configured', s: 'Set GOOGLE_CLIENT_ID on the server', btn: null }
         : st.google.email ? { ok: true, v: 'Connected', s: `${st.google.email}${st.google.renewBy ? ` · renew by ${fmtDate(st.google.renewBy)}` : ''}`, btn: 'Reconnect' }
         : { warn: true, v: 'Not connected', s: 'Calendar, Gmail and Drive', btn: 'Connect' })
-      tile('t-telegram', !st.telegram.configured ? { v: 'Not set up', s: 'Optional · local runs (TG_BOT_TOKEN)', btn: null }
+      tile('t-telegram', !st.telegram.configured ? { v: 'Not set up', s: 'Optional · local runs only', btn: null }
         : st.telegram.linked ? { ok: true, v: 'Linked', s: `@${st.telegram.bot || 'bot'} · approvals when glasses are off`, btn: 'Relink' }
         : { warn: true, v: 'Not linked', s: 'Approvals when your glasses are off', btn: 'Link' })
       const acc = st.telegram.account
@@ -318,7 +318,7 @@
     const params = new URLSearchParams(location.search)
     for (const [key, name] of [['google', 'Google'], ['notion', 'Notion']]) {
       const back = params.get(key)
-      if (back) say(back === 'ok' ? 'ok' : 'err', back === 'ok' ? `${name} connected.` : back === 'declined' ? `${name} access was not granted.` : `${name} connection failed. Try again.`)
+      if (back) say(back === 'ok' ? 'ok' : 'err', back === 'ok' ? `${name} connected.${key === 'notion' ? ' New pages can take a minute to show up.' : ''}` : back === 'declined' ? `${name} access was not granted.` : `${name} connection failed. Try again.`)
     }
     if (params.size) history.replaceState(null, '', location.pathname)
     $('notionPasteLink').addEventListener('click', (e) => { e.preventDefault(); notionPaste = true; refresh() })
