@@ -4,7 +4,7 @@
 // Voiceover: one file per line of SCRIPT.md in demo/vo/ (00-hook.m4a, 01-brief.wav, …; any of
 // wav/m4a/mp3/aac/ogg). Each chapter lasts as long as its line plus a beat; missing lines use the script's
 // target length, so a silent cut already has the final timing.
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -51,19 +51,21 @@ if (stillsArg > 0) {
 }
 
 const silent = join(out, 'kept-demo-silent.mp4')
+if (!process.argv.includes('--audio-only')) {
 const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-preset', 'medium', '-movflags', '+faststart', silent], { stdio: ['pipe', 'inherit', 'inherit'] })
-const frames = Math.ceil(total * FPS)
-const started = Date.now()
-for (let i = 0; i < frames; i++) {
-  await page.evaluate((x) => (window as any).renderAt(x), i / FPS)
-  const jpg = await page.screenshot({ type: 'jpeg', quality: 92 })
-  if (!ff.stdin.write(jpg)) await new Promise((r) => ff.stdin.once('drain', r))
-  if (i % 600 === 0) console.log(`frame ${i}/${frames} · ${((Date.now() - started) / 1000).toFixed(0)} s`)
+  const frames = Math.ceil(total * FPS)
+  const started = Date.now()
+  for (let i = 0; i < frames; i++) {
+    await page.evaluate((x) => (window as any).renderAt(x), i / FPS)
+    const jpg = await page.screenshot({ type: 'jpeg', quality: 92 })
+    if (!ff.stdin.write(jpg)) await new Promise((r) => ff.stdin.once('drain', r))
+    if (i % 600 === 0) console.log(`frame ${i}/${frames} · ${((Date.now() - started) / 1000).toFixed(0)} s`)
+  }
+  ff.stdin.end()
+  await new Promise((r) => ff.on('close', r))
 }
-ff.stdin.end()
-await new Promise((r) => ff.on('close', r))
 const at = (await page.evaluate(() => (window as any).voPlan())) as Record<string, number>
-const cuts = (await page.evaluate(() => [(window as any).plan.intro, ...(window as any).plan.chapters.slice(1).map((c: any) => c.start), (window as any).plan.outro])) as number[]
+const cuts = (await page.evaluate(() => (window as any).cuts())) as number[]
 await browser.close()
 
 // ── Audio: voice track, an original ambient bed ducked under the voice, soft transitions, limiter ──
@@ -102,7 +104,15 @@ if (!lines.length) {
   run(['-i', join(tmp, 'voice.wav'), '-i', join(tmp, 'bed.wav'), '-i', join(tmp, 'sfx.wav'), '-filter_complex',
     '[0:a]asplit=2[vo][key];[1:a][key]sidechaincompress=threshold=0.015:ratio=8:attack=20:release=450:makeup=1[bed];[vo][bed][2:a]amix=inputs=3:normalize=0,alimiter=limit=0.89:level=false,aformat=channel_layouts=stereo[a]',
     '-map', '[a]', '-ar', '48000', join(tmp, 'mix.wav')])
-  run(['-i', silent, '-i', join(tmp, 'mix.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', final])
-  run(['-i', silent, '-i', join(tmp, 'voice.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', '-shortest', voiceOnly])
+  // 5. Master: two-pass loudness to -16 LUFS integrated, -1.5 dBTP (a measured, linear gain keeps the balance).
+  const master = (src: string, dst: string) => {
+    const err = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', src, '-af', 'aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json', '-f', 'null', '-'], { encoding: 'utf8' }).stderr
+    const m = JSON.parse(err.slice(err.lastIndexOf('{'), err.lastIndexOf('}') + 1))
+    run(['-i', src, '-af', `aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true,aresample=48000`, dst])
+  }
+  master(join(tmp, 'mix.wav'), join(tmp, 'mix-master.wav'))
+  master(join(tmp, 'voice.wav'), join(tmp, 'voice-master.wav'))
+  run(['-i', silent, '-i', join(tmp, 'mix-master.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', final])
+  run(['-i', silent, '-i', join(tmp, 'voice-master.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', voiceOnly])
 }
 console.log(`wrote ${final} (${total.toFixed(1)} s${lines.length ? `, ${lines.length} voiceover lines, music bed` : ', silent'})`)

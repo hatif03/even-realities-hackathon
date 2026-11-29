@@ -148,6 +148,7 @@ window.init = async function (story, dots, vo, caps = {}) {
 }
 
 window.summary = () => `intro ${plan.intro.toFixed(1)} · ` + plan.chapters.map((c) => `${c.name} ${c.start.toFixed(1)}+${c.dur.toFixed(1)}`).join(' · ') + ` · outro ${plan.outro.toFixed(1)} · total ${plan.total.toFixed(1)}`
+window.cuts = () => [plan.intro, ...plan.chapters.slice(1).map((c) => c.start), plan.outro]
 window.voPlan = () => {
   const at = { '00-hook': HOOK_AT, '11-close': plan.outro + CLOSE_AT }
   for (const c of plan.chapters) at[CHAPTERS[c.name][4]] = c.start + CH_AT

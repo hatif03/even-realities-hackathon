@@ -2,7 +2,7 @@
 
 <img src="docs/media/banner.png" alt="Kept: promises, kept before the conversation ends. An AI assistant for Even Realities G2 glasses." width="100%">
 
-**[Watch the demo (2:50)](docs/media/kept-demo.mp4)** · **[What it does](#what-it-does)** · **[How it works](#how-it-works)** · **[Try it](#try-it)** · **[Tests](#tests)** · **[Submission](SUBMISSION.md)**
+**[Watch the demo (2:16)](docs/media/kept-demo.mp4)** · **[What it does](#what-it-does)** · **[How it works](#how-it-works)** · **[Try it](#try-it)** · **[Tests](#tests)** · **[Submission](SUBMISSION.md)**
 
 Heads Up: Even Realities Hackathon · **AI Assistants & Work** + **Messaging & News** (+ Best Telegram integration)
 

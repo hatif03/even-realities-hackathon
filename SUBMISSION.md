@@ -48,7 +48,7 @@ Text for the BUIDL form on [Heads Up: Even Realities Hackathon](https://dorahack
 ## Links
 
 - Repository: https://github.com/hatif03/even-realities-hackathon (setup in `README.md` and `kept/README.md`)
-- Demo video (2:50, Even Hub simulator 0.9.5, recorded on the live stack): `docs/media/kept-demo.mp4` in the repo. Upload it to YouTube and paste the link here.
+- Demo video (2:16, Even Hub simulator 0.9.5, recorded live with real Telegram, Gmail, Calendar, Notion and Docs): `docs/media/kept-demo.mp4` in the repo. Upload it to YouTube and paste the link here.
 - Packaged build: https://github.com/hatif03/even-realities-hackathon/releases/latest (`kept.ehpk`; also attach it to the form). It connects to the hosted server https://13-205-215-243.sslip.io, where every person who pairs gets their own private Kept and connects their own Google, Telegram and Notion.
 - Latest end-to-end run with screenshots: `docs/hackathon/test/scenarios.md`
 
