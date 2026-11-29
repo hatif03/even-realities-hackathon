@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kept: promises, kept before the conversation ends</title>
+<meta name="description" content="Kept is an AI chief of staff for Even Realities G2 glasses: it catches what you promise in conversation and does it after one tap.">
+<style>
+  :root { --fg: #f3f3f1; --mute: #9a9a95; --line: #222; --acc: #6dff86; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: var(--fg); font: 18px/1.6 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 56px 24px 80px; }
+  img { max-width: 100%; border-radius: 14px; }
+  h1 { font-size: 44px; line-height: 1.1; margin: 36px 0 12px; letter-spacing: -.01em; }
+  h2 { font-size: 24px; margin: 44px 0 10px; }
+  p, li { color: #d8d8d4; }
+  a { color: var(--acc); }
+  .mono { font-family: Consolas, ui-monospace, monospace; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; margin: 22px 0; }
+  .cta a { padding: 10px 18px; border: 1px solid #2c3a2f; border-radius: 12px; text-decoration: none; }
+  ol li { margin: 6px 0; }
+  footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 18px; color: var(--mute); font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+  <img src="media/banner.png" alt="Kept: promises, kept before the conversation ends">
+  <h1>Promises, kept before the conversation ends.</h1>
+  <p>Kept listens through your Even Realities G2 glasses while you talk. It catches what you promised, what you were asked and what you offered, and gets the real action ready from your Telegram, Gmail, Calendar, Drive and Notion. Nothing is sent until you tap once, and you get five seconds to undo. Between meetings it briefs you, clears your inbox, answers from your own notes and runs long work in the background. When the glasses are off, the same assistant is in Telegram.</p>
+  <div class="cta">
+    <a href="https://github.com/hatif03/even-realities-hackathon">Source on GitHub</a>
+    <a href="https://github.com/hatif03/even-realities-hackathon/releases/latest">Download the .ehpk</a>
+    <a href="media/kept-demo.mp4">Watch the demo</a>
+  </div>
+
+  <h2>Try it on G2 or in the simulator</h2>
+  <ol>
+    <li>Install <code>kept.ehpk</code> from the <a href="https://github.com/hatif03/even-realities-hackathon/releases/latest">latest release</a>.</li>
+    <li>Open Kept. The lens shows a six-digit code and a web address.</li>
+    <li>Open that address on your phone and type the code. The glasses connect, and the dashboard signs you in.</li>
+    <li>Try saying <em>"I'll send you the pilot plan by Friday"</em>, or open the menu for Brief, Status and Inbox.</li>
+  </ol>
+  <p>The public demo server runs a fictional "Acme pilot" story: a meeting that's always coming up, unread mail from <code>acme.example</code>, and a Notion project board. It connects only to a demo account, so don't enter personal information.</p>
+
+  <footer>
+    <span class="mono">Kept · Heads Up hackathon · Even Realities G2</span><br>
+    <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of service</a> · MIT licensed
+  </footer>
+</main>
+</body>
+</html>
