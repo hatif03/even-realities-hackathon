@@ -9,6 +9,8 @@ import type { Db } from './db.ts'
 import { getSecret, getSetting, putSecret, putSetting } from './secrets.ts'
 
 export type Peer = { id: string; display: string; username?: string }
+// Stored chat ids are strings; GramJS reads a string as a username, so numeric ids go back to numbers.
+const peerOf = (id: string) => (id === 'me' ? 'me' : /^-?\d+$/.test(id) ? Number(id) : id)
 export type Incoming = { chatId: string; chatTitle: string; from: string; text: string; isGroup: boolean; at: number }
 
 // The chats the wearer picked to see on the lens (names, comma-separated; matched case-insensitively).
@@ -132,7 +134,7 @@ export function createTgUser(db: Db) {
   // The last few messages of one chat, oldest first, for drafting a reply in context.
   async function history(chatId: string, limit = 6) {
     if (!client) return []
-    const msgs = await client.getMessages(chatId, { limit })
+    const msgs = await client.getMessages(peerOf(chatId), { limit })
     return Promise.all(msgs.reverse().filter((m) => m.message).map(async (m) => ({ who: nameOf(await m.getSender().catch(() => undefined)), text: m.message.slice(0, 400), out: Boolean(m.out), when: m.date * 1000 })))
   }
 
@@ -152,15 +154,27 @@ export function createTgUser(db: Db) {
     return (await resolveChat(title))!
   }
 
+  // Recording reset: empty the demo chat (only the chat named by KEPT_DEMO_PEER, never any other).
+  async function clearDemoChat(): Promise<number> {
+    const title = process.env.KEPT_DEMO_PEER
+    if (!client || !title || title === 'me') return 0
+    const chat = await resolveChat(title)
+    if (!chat) return 0
+    const msgs = await client.getMessages(peerOf(chat.id), { limit: 100 })
+    const ids = msgs.map((m) => m.id).filter((id) => id > 1)
+    if (ids.length) await client.deleteMessages(peerOf(chat.id), ids, { revoke: true })
+    return ids.length
+  }
+
   // Only the executor calls this, with an approved payload.
   async function send(peerId: string, text: string) {
     if (!client) throw new Error('Telegram account not connected')
-    const peer = peerId === 'me' ? 'me' : await client.getInputEntity(peerId)
+    const peer = peerId === 'me' ? 'me' : await client.getInputEntity(peerOf(peerId))
     const m = await client.sendMessage(peer, { message: text })
     return String(m.id)
   }
 
-  return { connect, startLogin, submitCode, submitPassword, resolve, resolveChat, createGroup, search, send, history, onIncoming: (fn: (m: Incoming) => void) => void listeners.push(fn), connected: () => Boolean(client), me: () => getSetting(db, 'tg.me') }
+  return { connect, startLogin, submitCode, submitPassword, resolve, resolveChat, createGroup, clearDemoChat, search, send, history, onIncoming: (fn: (m: Incoming) => void) => void listeners.push(fn), connected: () => Boolean(client), me: () => getSetting(db, 'tg.me') }
 }
 
 export type TgUser = ReturnType<typeof createTgUser>

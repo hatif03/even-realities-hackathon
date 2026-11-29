@@ -342,6 +342,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
         // Recording setup: a Telegram group of the wearer's own (only them) for demo sends to land in.
         return json(200, await tg.createGroup(String((await readJson(req)).title ?? 'Acme pilot')))
       }
+      if (route === 'POST /dev/tg-clear' && dev) return json(200, { deleted: await tg.clearDemoChat() })
       if (route === 'POST /dev/drop' && dev) {
         // Scenario cleanup: drop a card without tapping (a mis-tap could land on Send).
         const { cardId } = await readJson(req)

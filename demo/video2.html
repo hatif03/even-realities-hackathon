@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kept demo</title>
+<style>
+  :root { --fg: #f3f3f1; --mute: #8b8b86; --dim: #4a4a47; --line: #1d1d1b; --acc: #6dff86; --mono: Consolas, 'Cascadia Mono', monospace; --sans: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1920px; height: 1080px; background: #000; color: var(--fg); overflow: hidden; font-family: var(--sans); }
+  .abs { position: absolute; }
+  .mono { font-family: var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+  #top { left: 96px; top: 52px; right: 96px; height: 40px; display: flex; align-items: center; justify-content: space-between; }
+  #brand { display: flex; align-items: center; gap: 18px; font-size: 15px; } #brand svg { height: 24px; width: auto; }
+  #chapter { font-size: 15px; color: var(--mute); display: flex; gap: 22px; align-items: center; }
+  #pips { display: flex; gap: 8px; } #pips i { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); display: block; } #pips i.on { background: var(--acc); }
+  #stage { left: 96px; top: 140px; width: 836px; height: 418px; border-radius: 24px; border: 1px solid #222; background: #000; box-shadow: 0 0 110px rgba(109,255,134,.08); overflow: hidden; }
+  #lens { width: 836px; height: 418px; display: block; }
+  #off { inset: 0; display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--mute); background: rgba(0,0,0,.84); }
+  #lensLabel { left: 96px; top: 568px; font-size: 12px; color: var(--mute); }
+  #strip { left: 96px; top: 600px; width: 836px; display: flex; flex-direction: column; gap: 10px; }
+  .item { border: 1px solid var(--line); background: #0b0b0a; border-radius: 14px; padding: 12px 18px; }
+  .item .k { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; color: var(--mute); text-transform: uppercase; margin-bottom: 4px; display: flex; justify-content: space-between; }
+  .item .v { font-size: 21px; line-height: 1.3; }
+  .item.you { border-color: #2b3a2e; } .item.you .k { color: var(--acc); }
+  #win { left: 972px; top: 140px; width: 852px; height: 592px; border-radius: 18px; border: 1px solid #2a2a28; background: #111; overflow: hidden; }
+  #win .bar { height: 42px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid #222; background: #141413; }
+  #win .bar .t { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
+  #win .bar .t i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+  #win .bar .c { font-family: var(--mono); font-size: 12px; letter-spacing: .06em; color: var(--mute); text-transform: uppercase; }
+  #win .body { position: absolute; left: 0; right: 0; top: 43px; bottom: 0; overflow: hidden; }
+  #win .body img { position: absolute; }
+  #feed { left: 972px; top: 140px; width: 852px; height: 592px; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; }
+  #feed .item .v { font-size: 25px; }
+  #cap { left: 96px; top: 790px; width: 1728px; }
+  #head { font-size: 60px; font-weight: 650; letter-spacing: -.015em; line-height: 1.08; } #head span { display: inline-block; white-space: pre; }
+  #sub { margin-top: 14px; font-size: 28px; color: var(--mute); line-height: 1.35; }
+  #foot { left: 96px; bottom: 36px; font-size: 12px; color: var(--dim); }
+  #full { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .quote { font-size: 76px; font-weight: 600; letter-spacing: -.02em; } .line2 { margin-top: 24px; font-size: 40px; color: var(--mute); }
+  .tag { margin-top: 32px; font-size: 38px; } .tag2 { margin-top: 14px; font-size: 18px; color: var(--mute); }
+  .rows { display: flex; flex-direction: column; gap: 18px; font-size: 44px; font-weight: 600; } .svc { margin-top: 30px; font-size: 20px; color: var(--mute); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+const ease = (x) => 1 - Math.pow(1 - clamp(x, 0, 1), 3)
+const fade = (t, s, d = 0.45) => ease((t - s) / d)
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const $ = (id) => document.getElementById(id)
+
+// name → [number, title, headline, sub, voiceover file, target seconds when no voiceover yet]
+const CHAPTERS = {
+  brief: ['01', 'Before the meeting', 'A brief, ten minutes before every meeting.', 'Calendar, Gmail, Telegram and Notion, compressed to one glance.', '01-brief', 13],
+  meeting: ['02', 'In the meeting', 'It listens for promises, and stays out of the way.', 'Each commitment becomes a card with the action ready.', '02-meeting', 14],
+  send: ['03', 'Walking out', 'One tap. Five seconds to undo. Done, as you.', 'The slot is held on your calendar; the message is sent from your Telegram.', '03-send', 13],
+  ask: ['04', 'Ask', 'Ask your own work.', 'Hold to talk. Every answer names its source.', '04-ask', 10],
+  incoming: ['05', 'Messages', 'New messages arrive with the reply drafted.', 'Only from the chats you pick. Edit by voice, then send.', '05-messages', 12],
+  inbox: ['06', 'Inbox', 'Your inbox in thirty seconds.', 'One card per email: reply in the thread, archive, or later.', '06-inbox', 14],
+  task: ['07', 'Tasks', 'Add a task by voice.', "One tap, and it's on the team's Notion board.", '07-task', 8],
+  work: ['08', 'Hand it off', 'Hand off the long work.', 'Jobs run in the background, survive restarts and land in your Drive.', '08-handoff', 15],
+  routine: ['09', 'Routines', 'It works on a schedule, too.', 'Every Friday at four, your weekly update is drafted for you.', '09-routine', 8],
+  telegram: ['10', 'Glasses off', 'Glasses off? Kept lives in Telegram.', 'Chat or send a voice note. Anything that sends asks first, with buttons.', '10-telegram', 15],
+}
+const APPS = { gmail: ['Gmail', '#ea4335', '#fff'], calendar: ['Google Calendar', '#4285f4', '#fff'], notion: ['Notion', '#e9e9e7', '#fff'], docs: ['Google Docs', '#4285f4', '#f1f3f4'], telegram: ['Telegram', '#2aabee', '#9cc49a'], bot: ['Telegram · @KeptBot', '#2aabee', '#9cc49a'], dashboard: ['Kept dashboard', '#6dff86', '#000'] }
+const INTRO_MIN = 11, OUTRO_MIN = 13, MIN_HOLD = 0.3, MAX_HOLD = 4.0, APP_HOLD = 2.4
+let plan = null
+
+// Real capture time → video time. Lens frames and app screens share one timeline: each point is held for
+// its real duration (clamped; app screens long enough to read), then the chapter is stretched or squeezed
+// to its voiceover length.
+function mapScene(s, target) {
+  const end = s.events.find((e) => e.type === 'end')?.t ?? 0
+  const pts = [...s.frames.map((f) => ({ t: f.t, lens: f })), ...s.events.filter((e) => e.type === 'app').map((e) => ({ t: e.t, app: e }))].sort((a, b) => a.t - b.t)
+  pts.forEach((p, i) => { const d = ((pts[i + 1]?.t ?? end) - p.t) / 1000; p.d = d; p.v = Math.max(p.app ? APP_HOLD : MIN_HOLD, Math.min(MAX_HOLD, d)) })
+  const natural = pts.reduce((a, p) => a + p.v, 0) || 1
+  const k = target / natural
+  let acc = 0
+  for (const p of pts) (p.at = acc), (p.v *= k), (acc += p.v)
+  const toVideo = (ms) => {
+    let i = pts.findIndex((p, j) => ms >= p.t && ms < (pts[j + 1]?.t ?? Infinity))
+    if (i < 0) i = ms < (pts[0]?.t ?? 0) ? 0 : pts.length - 1
+    const p = pts[i]
+    return p ? p.at + clamp((ms - p.t) / 1000 / Math.max(p.d, 0.001), 0, 1) * p.v : 0
+  }
+  return { pts, dur: target, toVideo }
+}
+
+function feedItem(e) {
+  const item = (cls, k, v, k2 = '') => `<div class="item ${cls}"><div class="k"><span>${k}</span><span>${k2}</span></div><div class="v">${v}</div></div>`
+  switch (e.type) {
+    case 'say': return e.who === 'You' ? item('you', 'You, out loud', `“${esc(e.text)}”`) : item('', `${esc(e.who)} · Acme`, `“${esc(e.text)}”`)
+    case 'voice': return item('you', 'You · hold to talk', `“${esc(e.text)}”`)
+    case 'telegram-in': return item('', `Telegram · ${esc(e.from)} in Acme pilot`, `“${esc(e.text)}”`, 'new')
+    case 'answer': return e.source ? item('', 'Answer from', esc(e.source)) : ''
+    default: return ''
+  }
+}
+
+// How each app screen sits in the window: most fit whole; Telegram is portrait; the dashboard shows routines.
+function placeImg(app, img) {
+  const W = 852, H = 549
+  if (app === 'dashboard') return `width:1490px;left:-318px;bottom:0`
+  // A Notion page keeps its text in a narrow centred column: zoom to it (the Projects table stays whole).
+  if (app === 'notion' && img.src.includes('notion') && img.naturalHeight < 600 && /notes/i.test(img.dataset.caption || '')) return `width:${W * 1.6}px;left:${-W * 0.25}px;top:-40px`
+  const r = Math.min(W / img.naturalWidth, H / img.naturalHeight)
+  const w = img.naturalWidth * r, h = img.naturalHeight * r
+  return `width:${w}px;height:${h}px;left:${(W - w) / 2}px;top:${(H - h) / 2}px`
+}
+
+window.init = async function (story, dots, vo) {
+  const load = (src) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src })
+  const chapters = []
+  const intro = Math.max(INTRO_MIN, (vo['00-hook'] ?? 0) + 1.2)
+  let t = intro
+  for (const s of story) {
+    const c = CHAPTERS[s.name]
+    const target = vo[c[4]] ? vo[c[4]] + 0.9 : c[5] + 0.6
+    const m = mapScene(s, target)
+    for (const p of m.pts) {
+      if (p.lens) p.img = await load(`capture2/${p.lens.file}`)
+      if (p.app) { p.img = await load(`capture2/${p.app.file}`); if (p.img) p.img.dataset.caption = p.app.caption || '' }
+    }
+    const feed = s.events.map((e) => ({ at: m.toVideo(e.t), html: feedItem(e) })).filter((x) => x.html)
+    chapters.push({ name: s.name, start: t, ...m, feed })
+    t += m.dur
+  }
+  const outro = Math.max(OUTRO_MIN, (vo['11-close'] ?? 0) + 1.5)
+  plan = { chapters, intro, outro: t, total: t + outro, dots }
+  $('app').innerHTML = `
+    <div id="top" class="abs"><div id="brand">${dots.svg}<span class="mono">for Even Realities G2</span></div><div id="chapter" class="mono"><span id="chap"></span><div id="pips">${story.map(() => '<i></i>').join('')}</div></div></div>
+    <div id="stage" class="abs"><canvas id="lens" width="836" height="418"></canvas><div id="off" class="abs mono">Glasses off</div></div>
+    <div id="lensLabel" class="abs mono">G2 lens · Even Hub simulator 0.9.5 · live</div>
+    <div id="strip" class="abs"></div>
+    <div id="win" class="abs"><div class="bar"><div class="t"><i id="appDot"></i><span id="appName"></span></div><div class="c" id="appCap"></div></div><div class="body" id="appBody"></div></div>
+    <div id="feed" class="abs"></div>
+    <div id="cap" class="abs"><div id="head"></div><div id="sub"></div></div>
+    <div id="foot" class="abs mono">Recorded live: Even Hub simulator · Telegram · Gmail · Google Calendar · Notion · Google Docs</div>
+    <div id="full" class="abs"></div>`
+  return plan.total
+}
+
+window.summary = () => `intro ${plan.intro.toFixed(1)} · ` + plan.chapters.map((c) => `${c.name} ${c.start.toFixed(1)}+${c.dur.toFixed(1)}`).join(' · ') + ` · outro ${plan.outro.toFixed(1)} · total ${plan.total.toFixed(1)}`
+window.voPlan = () => {
+  const at = { '00-hook': 0.4, '11-close': plan.outro + 0.5 }
+  for (const c of plan.chapters) at[CHAPTERS[c.name][4]] = c.start + 0.35
+  return at
+}
+
+function setHead(text, t0, t, out) {
+  const words = text.split(' ')
+  $('head').innerHTML = words.map((w, i) => { const a = fade(t, t0 + 0.15 + i * 0.045, 0.4) * (1 - fade(t, out, 0.3)); return `<span style="opacity:${a};transform:translateY(${(1 - a) * 18}px)">${esc(w)}${i < words.length - 1 ? ' ' : ''}</span>` }).join('')
+}
+
+window.renderAt = function (t) {
+  const P = plan, full = $('full')
+  const chrome = ['top', 'stage', 'lensLabel', 'strip', 'win', 'feed', 'cap', 'foot']
+  const show = (ids, on) => ids.forEach((id) => ($(id).style.display = on ? '' : 'none'))
+  if (t < P.intro) {
+    show(chrome, false); full.style.display = 'flex'
+    const q = '“I’ll send it tonight.”'
+    const typed = q.slice(0, Math.floor(clamp((t - 0.3) / 1.4, 0, 1) * q.length))
+    const a1 = 1 - fade(t, 5.0, 0.5)
+    const kept = P.dots.on.map(([x, y], i) => `<circle cx="${(x + .5) * 26}" cy="${(y + .5) * 26}" r="${26 * .32}" opacity="${fade(t, 5.4 + ((i * 37) % P.dots.on.length) / P.dots.on.length * 1.2, .25)}"/>`).join('')
+    full.innerHTML = t < 5.5
+      ? `<div style="opacity:${a1}"><div class="quote">${esc(typed)}<span style="opacity:${Math.floor(t * 2) % 2}">|</span></div><div class="line2" style="opacity:${fade(t, 2.4)}">Then the next meeting started.</div><div class="line2" style="opacity:${fade(t, 3.5)};color:var(--fg)">It never happened.</div></div>`
+      : `<div><svg width="${P.dots.cols * 26}" height="${7 * 26}" fill="currentColor">${kept}</svg></div><div class="tag" style="opacity:${fade(t, 7.0)}">Promises, kept before the conversation ends.</div><div class="tag2 mono" style="opacity:${fade(t, 7.8)}">An AI chief of staff for Even Realities G2</div>`
+    return
+  }
+  if (t >= P.outro) {
+    const lt = t - P.outro, L = P.total - P.outro
+    show(chrome, false); full.style.display = 'flex'
+    const a = L * 0.33, b = L * 0.66
+    full.innerHTML = lt < a
+      ? `<div style="opacity:${1 - fade(lt, a - .4, .4)}"><div class="quote" style="opacity:${fade(lt, .1)}">Read. Then act in one tap.</div><div class="svc mono" style="opacity:${fade(lt, .9)}">Telegram · Gmail · Calendar · Drive · Notion</div></div>`
+      : lt < b
+        ? `<div class="rows" style="opacity:${1 - fade(lt, b - .4, .4)}">${['Nothing sends without your tap.', 'Audio is never stored.', 'Long jobs survive restarts.'].map((r, i) => `<div style="opacity:${fade(lt, a + .2 + i * .45)}">${r}</div>`).join('')}</div>`
+        : `<div style="opacity:${fade(lt, b + .1)}">${P.dots.big}</div><div class="tag" style="opacity:${fade(lt, b + .6)}">hatif03.github.io/even-realities-hackathon</div><div class="tag2 mono" style="opacity:${fade(lt, b + 1.1)}">Heads Up · AI Assistants &amp; Work · Messaging &amp; News</div>`
+    return
+  }
+  full.style.display = 'none'
+  show(['top', 'stage', 'lensLabel', 'cap', 'foot'], true)
+  const ci = P.chapters.findIndex((c, i) => t >= c.start && t < (P.chapters[i + 1]?.start ?? P.outro))
+  const c = P.chapters[ci], lt = t - c.start
+  const [num, title, head, sub] = CHAPTERS[c.name]
+  $('chap').textContent = `${num} / 10 · ${title}`
+  document.querySelectorAll('#pips i').forEach((p, i) => p.classList.toggle('on', i === ci))
+  setHead(head, 0, lt, c.dur - 0.35)
+  $('sub').style.opacity = fade(lt, 0.6) * (1 - fade(lt, c.dur - 0.35, 0.3))
+  $('sub').textContent = sub
+  $('off').style.display = c.name === 'telegram' ? 'flex' : 'none'
+  // lens: the latest real frame
+  const lensPts = c.pts.filter((p) => p.lens && p.img)
+  const lp = lensPts.findLast((p) => p.at <= lt) ?? lensPts[0]
+  const ctx = $('lens').getContext('2d')
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 836, 418)
+  if (lp) ctx.drawImage(lp.img, 0, 0, 836, 418)
+  // app window: the latest real app screen, cross-faded
+  const appPts = c.pts.filter((p) => p.app && p.img)
+  const cur = appPts.findLast((p) => p.at <= lt)
+  const feedNow = c.feed.filter((x) => x.at <= lt)
+  if (cur) {
+    const prev = appPts[appPts.indexOf(cur) - 1]
+    const [name, dot, bg] = APPS[cur.app.app]
+    $('win').style.display = ''; $('feed').style.display = 'none'
+    $('win').style.opacity = appPts.indexOf(cur) === 0 ? fade(lt, cur.at, .35) : 1
+    $('appName').textContent = name; $('appDot').style.background = dot
+    $('appCap').textContent = (cur.app.caption || '').split(' · ').slice(1).join(' · ')
+    const x = fade(lt, cur.at, .35)
+    $('appBody').style.background = bg
+    $('appBody').innerHTML = (prev && x < 1 ? `<img src="${prev.img.src}" style="${placeImg(prev.app.app, prev.img)};opacity:${1 - x}">` : '') + `<img src="${cur.img.src}" style="${placeImg(cur.app.app, cur.img)};opacity:${prev ? x : 1}">`
+    $('strip').style.display = ''
+    $('strip').innerHTML = feedNow.slice(-2).map((x) => `<div style="opacity:${fade(lt, x.at, .35)}">${x.html}</div>`).join('')
+  } else {
+    $('win').style.display = 'none'; $('strip').style.display = 'none'; $('feed').style.display = ''
+    $('feed').innerHTML = feedNow.slice(-4).map((x) => `<div style="opacity:${fade(lt, x.at, .35)};transform:translateY(${(1 - fade(lt, x.at, .35)) * 14}px)">${x.html}</div>`).join('')
+  }
+}
+</script>
+</body>
+</html>

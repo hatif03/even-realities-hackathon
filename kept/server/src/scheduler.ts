@@ -106,8 +106,18 @@ export async function busyBetween(db: Db, startMs: number, endMs: number): Promi
 }
 
 // A name → one email from the wearer's contacts (and people they've emailed). Ambiguous → null.
+// A person's one email address: first the guests of your meetings this week (who you are most likely
+// talking about), then your contacts. In recording mode (KEPT_DEMO_PEER) contacts are never searched, so
+// a name can't resolve to a real person.
 export async function findEmail(db: Db, name: string): Promise<string | null> {
   if (!name.trim()) return null
+  const q0 = new URLSearchParams({ timeMin: new Date(Date.now() - 864e5).toISOString(), timeMax: new Date(Date.now() + 7 * 864e5).toISOString(), singleEvents: 'true', maxResults: '50' })
+  const events = (await gfetch(db, `https://www.googleapis.com/calendar/v3/calendars/primary/events?${q0}`).catch(() => ({ items: [] }))) as { items?: any[] }
+  const n = name.toLowerCase()
+  const guests = new Set<string>()
+  for (const e of events.items ?? []) for (const a of e.attendees ?? []) if (!a.self && String(a.displayName ?? '').toLowerCase().includes(n)) guests.add(String(a.email).toLowerCase())
+  if (guests.size === 1) return [...guests][0]
+  if (process.env.KEPT_DEMO_PEER) return null
   const read = 'readMask=names,emailAddresses'
   const q = encodeURIComponent(name)
   const lists = await Promise.all([

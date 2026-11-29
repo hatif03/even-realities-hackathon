@@ -156,7 +156,7 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
         // Messages, or the exact title of one of your chats, e.g. a group made for the recording).
         const demoPeer = process.env.KEPT_DEMO_PEER
         const fallback = () => (!demoPeer ? null : demoPeer === 'me' ? { id: 'me', display: 'Saved Messages' } : tg!.resolveChat(demoPeer))
-        const resolve = (who: string) => tg!.resolve(who).then((p) => p ?? fallback())
+        const resolve = (who: string) => (demoPeer ? Promise.resolve(fallback()) : tg!.resolve(who)) // recording: never a real chat
         let built = scheduled ?? (tg?.connected() ? await routeTelegram(base, i, resolve) : base)
         if (!scheduled && built.approval?.kind !== 'telegram.send' && googleEmail(db)) {
           const byEmail = await routeEmail(base, i, (who) => findEmail(db, who))
