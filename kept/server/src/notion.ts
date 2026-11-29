@@ -49,7 +49,7 @@ async function tokenCall(body: Record<string, string>) {
   })
   const j = (await res.json().catch(() => ({}))) as any
   if (!res.ok || !j.access_token) throw new Error(`notion oauth ${res.status}: ${j.error ?? ''}`)
-  return j as { access_token: string; refresh_token?: string; workspace_name?: string }
+  return j as { access_token: string; refresh_token?: string; workspace_name?: string; duplicated_template_id?: string | null }
 }
 
 export async function finishNotion(db: Db, code: string, state: string): Promise<string> {
@@ -61,6 +61,12 @@ export async function finishNotion(db: Db, code: string, state: string): Promise
   putSecret(db, 'notion.refresh', t.refresh_token ?? '')
   putSetting(db, 'notion.workspace', t.workspace_name ?? '')
   putSetting(db, 'notion.projectsDb', '') // their board, found afresh
+  // They copied the Kept starter: its board is found by reading the page (search takes a minute to index it).
+  if (t.duplicated_template_id) {
+    const kids = await notionApi(`blocks/${t.duplicated_template_id}/children?page_size=100`, undefined, undefined, db).catch(() => ({ results: [] }))
+    const board = kids.results.find((b: any) => b.type === 'child_database' && /project/i.test(b.child_database?.title ?? ''))
+    if (board) putSetting(db, 'notion.projectsDb', board.id)
+  }
   return t.workspace_name ?? 'Notion'
 }
 

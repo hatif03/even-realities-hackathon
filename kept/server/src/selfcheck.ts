@@ -7,7 +7,7 @@ import { CLOSE_UNPAIRED, FRAME } from '../../shared/protocol.ts'
 import type { AmbientView, CardView, NoticeView, UndoView, View } from '../../shared/protocol.ts'
 import { createDesk } from './desk.ts'
 import { randomBytes } from 'node:crypto'
-import { getSecret, putSecret, unseal } from './secrets.ts'
+import { getSecret, getSetting, putSecret, unseal } from './secrets.ts'
 import { cardFor, dueText, keyOf, routeEmail, routeTelegram } from './cards.ts'
 import { gfetch, sendEmail } from './google.ts'
 import { finishNotion, notionApi, notionAuthUrl } from './notion.ts'
@@ -232,7 +232,7 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
 // needs_input parks and resumes on an answer, cancel stops at the next step, step cap, result written once.
 {
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-  const until = async (fn: () => boolean, ms = 2000) => {
+  const until = async (fn: () => boolean, ms = 5000) => { // generous: a busy machine once missed 2 s
     for (const t0 = Date.now(); !fn(); ) {
       if (Date.now() - t0 > ms) throw new Error('timed out waiting')
       await sleep(10)
@@ -502,7 +502,8 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
     const reply = (status: number, j: object) => new Response(JSON.stringify(j), { status })
     if (u.includes('oauth2.googleapis.com/token')) return reply(200, { access_token: `tok-${new URLSearchParams(body).get('refresh_token')}`, expires_in: 3600 })
     if (u === 'https://www.googleapis.com/kept-selfcheck') return (seen.push(String((init.headers as any).authorization)), reply(200, {}))
-    if (u.endsWith('/v1/oauth/token')) return reply(200, { access_token: 'n-new', refresh_token: 'nr-2' })
+    if (u.endsWith('/v1/oauth/token')) return reply(200, { access_token: 'n-new', refresh_token: 'nr-2', duplicated_template_id: 'starter' })
+    if (u.includes('/v1/blocks/starter/children')) return reply(200, { results: [{ type: 'child_page', id: 'notes' }, { type: 'child_database', id: 'board', child_database: { title: 'Projects' } }] })
     if (u.includes('api.notion.com')) return ++notionCalls === 1 ? reply(401, { message: 'expired' }) : reply(200, { ok: (init.headers as any).authorization })
     return realFetch(url, init)
   }) as typeof fetch
@@ -514,6 +515,8 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
     process.env.NOTION_CLIENT_SECRET = 'secret'
     const state = new URL(notionAuthUrl(A)).searchParams.get('state')!
     await assert.rejects(finishNotion(B, 'code', state), /state/, "A's Notion sign-in cannot land in B")
+    await finishNotion(A, 'code', new URL(notionAuthUrl(A)).searchParams.get('state')!)
+    assert.equal(getSetting(A, 'notion.projectsDb'), 'board', 'a copied starter: its board is used at once')
     putSecret(A, 'notion.token', 'n-old')
     putSecret(A, 'notion.refresh', 'nr-1')
     assert.deepEqual(await notionApi('users/me', undefined, undefined, A), { ok: 'Bearer n-new' }, 'an expired Notion token is renewed and retried')
