@@ -9,7 +9,7 @@
     "check": "node src/selfcheck.ts",
     "typecheck": "tsc --noEmit",
     "simulate": "node node_modules/@evenrealities/evenhub-simulator/bin/index.js http://localhost:5173 --automation-port 9898",
-    "pack": "npm run build && evenhub pack app.json dist -o kept.ehpk --sdk-ver 0.0.16"
+    "pack": "npm run build && node pack.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "0.0.16",

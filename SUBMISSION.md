@@ -49,7 +49,7 @@ Text for the BUIDL form on [Heads Up: Even Realities Hackathon](https://dorahack
 
 - Repository: https://github.com/hatif03/even-realities-hackathon (setup in `README.md` and `kept/README.md`)
 - Demo video (3 min, Even Hub simulator 0.9.5): `docs/media/kept-demo.mp4` in the repo. Upload it to YouTube and paste the link here.
-- Packaged build: `kept/glasses/kept.ehpk` (attach the file; built with `npm run pack`)
+- Packaged build: `kept/glasses/kept.ehpk` (attach the file; `npm run pack` in `kept/glasses`). It talks to the server in `VITE_KEPT_SERVER`. The attached build points at a local server (the simulator setup); for hardware, pack it against an HTTPS host.
 - Latest end-to-end run with screenshots: `docs/hackathon/test/scenarios.md`
 
 ## Feature requests (things the APIs were missing)

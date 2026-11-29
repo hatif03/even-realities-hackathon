@@ -5,7 +5,7 @@
 //   KEPT_DEMO_PEER=me KEPT_INBOX_QUERY="from:acme.example is:unread" (sends go to Saved Messages)
 // after `npm run demo:seed -- --meeting-in=10` and `npm run notion:seed` in kept/server.
 import { createHash } from 'node:crypto'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 
 const SERVER = 'http://localhost:8787'
 const SIM = 'http://localhost:9898'
@@ -60,6 +60,7 @@ async function captureLoop() {
 }
 const scenes: Scene[] = []
 async function record(name: string, fn: (log: (type: string, data?: object) => void) => Promise<void>) {
+  if (only.length && !only.includes(name)) return
   mkdirSync(new URL(`${name}/`, OUT), { recursive: true })
   const s: Scene = { name, t0: Date.now(), frames: [], events: [] }
   scene = s
@@ -82,7 +83,11 @@ const answer = (match: (v: any) => boolean) => until('answer', async () => { con
 const card = (match: (v: any) => boolean, ms = 60_000) => until('card', async () => { const v = await lens(); return v?.type === 'card' && match(v) ? v : null }, ms)
 
 // ── The story ───────────────────────────────────────────────────────────────
-rmSync(OUT, { recursive: true, force: true })
+// `npm run record -- ask inbox` re-takes only those chapters and keeps the rest of the story.
+const only = process.argv.slice(2)
+const kept: Scene[] = only.length ? (JSON.parse(readFileSync(new URL('story.json', OUT), 'utf8')) as Scene[]) : []
+if (!only.length) rmSync(OUT, { recursive: true, force: true })
+for (const n of only) rmSync(new URL(`${n}/`, OUT), { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
 if (!(await dev('GET', '/dev/status')).glasses.connected) throw new Error('no lens connected')
 await clearDesk()
@@ -145,6 +150,7 @@ await record('ask', async (log) => {
 })
 
 await record('incoming', async (log) => {
+  await clearDesk()
   await sleep(1200)
   const text = 'Can you share the pilot plan before standup tomorrow? Want to walk the team through it.'
   log('telegram-in', { from: 'Priya', text })
@@ -163,6 +169,7 @@ await record('incoming', async (log) => {
 })
 
 await record('inbox', async (log) => {
+  await clearDesk()
   await sleep(1000)
   log('voice', { text: 'Clear my inbox' })
   await dev('POST', '/dev/ask', { question: 'Clear my inbox' })
@@ -224,5 +231,7 @@ await record('telegram', async (log) => {
 
 capturing = false
 await loop
-writeFileSync(new URL('story.json', OUT), JSON.stringify(scenes, null, 1))
+const order = ['brief', 'meeting', 'send', 'ask', 'incoming', 'inbox', 'work', 'telegram']
+const merged = order.map((n) => scenes.find((s) => s.name === n) ?? kept.find((s) => s.name === n)).filter(Boolean)
+writeFileSync(new URL('story.json', OUT), JSON.stringify(merged, null, 1))
 console.log('saved demo/capture/story.json')

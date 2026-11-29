@@ -99,7 +99,8 @@ export async function ask(
   })
   const out = parseJson<{ answer: string; source: number }>(res.content)
   const src = snippets[out.source]
-  return { answer: out.answer.trim(), source: src ? sourceLine(src, ctx.tz) : '', snippets: snippets.length, intent: 'question' }
+  const answer = out.answer.replace(/\s*[([]?source:?\s*\[?\d+\]?[)\]]?\.?\s*$/i, '').trim() // the source goes on its own line
+  return { answer, source: src ? sourceLine(src, ctx.tz) : '', snippets: snippets.length, intent: 'question' }
 }
 
 // Edit by voice: rewrite a draft per a short instruction ("shorter", "warmer", "mention Friday"). Returns ''

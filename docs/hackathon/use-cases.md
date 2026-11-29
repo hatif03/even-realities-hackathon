@@ -74,10 +74,10 @@ Each service has one job.
 | --- | --- | --- | --- |
 | **Telegram (your account, MTProto)** | Fast and personal: where the people you work with actually reply | Search threads for Ask, Brief and jobs. Resolve contacts | Send the approved message, as you |
 | **Telegram (@kept_glasses_bot)** | The push channel and remote control when the glasses are off | Button taps (Send / Later / Drop / answers) | Popups, Done / Question / Failed notices |
-| **Gmail** | Formal and external: investors, legal, new contacts | Search threads (Ask, Brief, jobs) | Send the approved follow-up when it was said "by email" or the person has no Telegram chat |
+| **Gmail** | Formal and external: investors, legal, new contacts | Search threads (Ask, Brief, jobs); unread Primary mail for inbox triage | The approved follow-up or reply, in its thread; Archive (your own mailbox) |
 | **Calendar** | Time: clashes, free slots, what's next | Free/busy, next event, attendees | Insert the approved invite |
 | **Drive `/Kept`** | Memory that you and others can read on any device (after Garden's mount idea) | Folders `research`, `drafts`, `briefs`, `meetings` | Job outputs as Google Docs (your own space, so no approval needed) |
-| **Notion** | The team's source of truth for projects | Status rollup (Projects database), page search, page text for jobs | *(Planned)* Update a row's status, behind a tap |
+| **Notion** | The team's source of truth for projects | Status rollup (Projects database), answers from pages and rows, page text for jobs | Add a task row, behind a tap |
 | **Crustdata** | Facts about companies: size, funding, stage | Company enrich by domain + name, cached 30 days | none |
 | **Deepgram** | Ears | Live stream (nova-3); one-shot for push-to-talk | none |
 | **IFM K2** | Judgement: detect, plan, write, compress | All prompts mark message text as data, never instructions | none |
@@ -99,6 +99,10 @@ Each service has one job.
 | Routines | "Every Friday at 4, draft my weekly update" | as jobs | Doc + card | Drive, lens, Telegram | **Built** (dashboard on/off) |
 | Follow-up by email | Promise said "by email", or to someone with no Telegram chat | Contacts (one address) | Drafted email | Lens card → tap → Gmail send | **Built** |
 | Owed-to-me nudges | `their_promise` detected; days pass | Gmail, Telegram | "Sam still owes the data room" nudge | Lens, Telegram | Planned (detected today, nudge later) |
+| New Telegram message → reply | A message in a chat you picked | The chat's last lines | A drafted reply | Lens card → tap → sent as you | **Built** |
+| Inbox in 30 seconds | "Clear my inbox" / menu → Inbox | Unread Primary mail | One card each with a drafted reply | Reply in thread · Archive · Later | **Built** |
+| Add a task | "Add a task: …" | Notion Projects | A task row | Lens card → tap → Notion | **Built** |
+| Chat with @KeptBot | Text or a voice note in Telegram | Same as Ask | Answer, job, routine, task, brief or status | Telegram (approvals with buttons) | **Built** |
 | Slack | none | none | none | none | Write-up only ([plans/future.md](plans/future.md)) |
 
 ## 5. Which input, when

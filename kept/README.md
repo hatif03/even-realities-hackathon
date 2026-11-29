@@ -21,14 +21,18 @@ Heads Up hackathon (Even Realities × TVM Ventures × Daos Hub): **AI Assistants
 | Pairing, 30-day dashboard sign-in, live dashboard (connections, desk, jobs, routines) | Owed-to-me nudges (detected today, nudged later) |
 | Speech: Deepgram live stream, Mark, push-to-talk | Notion writes (status updates behind a tap) |
 | Detector: promises, requests, schedule requests, intros → cards with drafts | Hosting with HTTPS, then a real G2 + R1 pass |
-| Approvals: lens or Telegram popup → 5 s undo → exactly-once send, restart-safe | Errand runner on a sandbox |
+| Approvals: lens or Telegram popup → 5 s undo → exactly-once send, restart-safe; a draft must read as a plain message to be sendable | Errand runner on a sandbox |
 | **Telegram**: sends as you; a name resolves to exactly one chat, or no Send | Slack (write-up in future.md) |
 | **Gmail**: a promise said "by email", or to someone with no Telegram chat, goes to their one address | |
 | **Calendar**: free/busy, clash line, next free slot, hour strip, invite | |
-| **Ask**: Telegram + Gmail + Calendar → a short answer with its source | |
+| **Ask**: Telegram + Gmail + Calendar + Notion → a short answer with its source | |
+| **@KeptBot chat**: text or voice notes route like Ask (answers, jobs, routines, tasks, inbox, brief, status) | |
+| **Incoming Telegram**: new messages from chats you pick → a card with a drafted reply | |
+| **Inbox**: "clear my inbox" → one card per unread email: reply in thread · archive · later | |
+| **Notion tasks**: "add a task…" → a Projects row, behind the same tap | |
 | **Edit by voice**: rewrites a draft; stale approvals are refused | |
 | **Background jobs**: research / draft → Doc in Drive `/Kept`, card + Telegram; resume after restart, retries, questions, cancel | |
-| **Voice routing**: question, task, routine, brief, status, "how's that going?", "stop that" | |
+| **Voice routing**: question, task, routine, todo, inbox, brief, status, "how's that going?", "stop that" | |
 | **Brief**: next meeting → Calendar + Crustdata + Telegram + Gmail + Notion → a two-column lens panel | |
 | **Status**: Notion Projects database → counts, blockers, next due (no AI) | |
 | **Routines**: a brief ~10 min before every meeting; spoken weekly/daily routines run as jobs | |
@@ -42,7 +46,9 @@ kept/
     src/app.ts        HTTP + WebSocket routes, wiring
     src/session.ts    one connected lens: transcript (RAM, 120 s), detection, Ask, panels, edit
     src/desk.ts       cards + the approval state machine (pending → holding → executing → sent)
-    src/executor.ts   the only module that sends: telegram.send, gmail.send, calendar.insert
+    src/executor.ts   the only module that sends: telegram.send, gmail.send, calendar.insert, notion.task
+    src/agent.ts      one router for the lens and @KeptBot (questions, jobs, routines, tasks, inbox, panels)
+    src/inbox.ts      incoming Telegram messages and Gmail triage → cards with drafted replies
     src/jobs.ts       durable background jobs: checkpoints, resume, retry, needs_input, cancel
     src/task.ts       the research / draft runner (plan → gather → write → save to Drive)
     src/routines.ts   standing instructions and the pre-meeting brief
@@ -67,6 +73,12 @@ cd glasses && npm run simulate                # Even Hub simulator (automation A
 The lens shows a 6-digit code. Open <http://localhost:8787> and type it. That signs the dashboard in for 30 days and pairs the lens. From the dashboard, connect Google, link the Telegram bot and log in to your Telegram account.
 
 **Notion:** create a page called "Kept" and share it with your integration (••• → Connections → add it). Then run `npm run notion:seed` in `server/`. It builds a Projects database and two notes pages for Status and Brief.
+
+**Telegram chats on the lens:** on the dashboard, list the chats whose new messages should become cards (names, comma-separated). Nothing else is read.
+
+**Demo data:** `npm run demo:seed -- --meeting-in=10` inserts three unread emails from the reserved `acme.example` domain (inserted, never sent) and adds an "Acme pilot" meeting with no invites. `--clean` removes them. For a recording, start the server with `KEPT_DEMO_PEER=me` (names not in your chats go to your Saved Messages, labelled "demo") and `KEPT_INBOX_QUERY="from:acme.example is:unread"` (the inbox shows only the demo mail). The video is recorded and rendered by [demo/](../demo/README.md).
+
+**Packaged build:** `npm run pack` in `glasses/` builds `kept.ehpk`, with the network whitelist set to `VITE_KEPT_SERVER`. Real G2 hardware needs a server the phone can reach over HTTPS: set `VITE_KEPT_SERVER=https://your-host` before packing.
 
 ## Checks
 
