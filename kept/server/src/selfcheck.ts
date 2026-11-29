@@ -18,6 +18,10 @@ import { createRoutines, due } from './routines.ts'
 import { factLine } from './crustdata.ts'
 import { briefColumns } from './panels.ts'
 import { plausibleMessage } from './llm.ts'
+import { startMulti } from './multi.ts'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join as joinPath } from 'node:path'
 import { isAutomated, mailCard, telegramCard } from './inbox.ts'
 import { createApp } from './app.ts'
 import { confirmPairing, deviceForToken, pairingStatus, startPairing } from './pairing.ts'
@@ -445,6 +449,40 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   assert.ok(!plausibleMessage('Hi [Name], here is the deck'), 'template')
   assert.ok(!plausibleMessage(''), 'empty')
   assert.ok(!plausibleMessage('x'.repeat(600)), 'wall of text')
+}
+
+// Multi-user server: two people pair, each gets a private space; one can't see the other's cards; an
+// unknown device is refused; a person's Notion token is checked and never falls back to the server's.
+{
+  process.env.KEPT_DATA_DIR = mkdtempSync(joinPath(tmpdir(), 'kept-multi-'))
+  process.env.KEPT_MULTI = '1'
+  const srv = startMulti(0)
+  await new Promise((r) => srv.once('listening', r))
+  const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
+  async function person() {
+    const p = await (await fetch(`${base}/pair/start`, { method: 'POST' })).json()
+    assert.match(p.pairId, /^[0-9a-f-]{36}\.[0-9a-f-]{36}$/)
+    const c = await fetch(`${base}/pair/confirm`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: p.code }) })
+    assert.equal(c.status, 200)
+    const cookie = (c.headers.get('set-cookie') ?? '').split(';')[0]
+    const s = await (await fetch(`${base}/pair/status?pairId=${encodeURIComponent(p.pairId)}`)).json()
+    assert.equal(s.state, 'paired')
+    return { cookie, device: s.deviceToken as string }
+  }
+  const a = await person()
+  const b = await person()
+  const status = async (cookie: string) => (await fetch(`${base}/api/status`, { headers: { cookie } })).json()
+  assert.equal((await fetch(`${base}/api/test-card`, { method: 'POST', headers: { cookie: a.cookie } })).status, 200)
+  assert.equal((await status(a.cookie)).desk.length, 1, 'A sees their card')
+  assert.equal((await status(b.cookie)).desk.length, 0, "B doesn't see A's card")
+  assert.equal((await status('')).signedIn, false, 'no cookie, no space')
+  assert.equal((await status(a.cookie)).notion.configured, false, "the server's Notion token is never anyone's")
+  assert.equal((await fetch(`${base}/api/notion/token`, { method: 'POST', headers: { cookie: a.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ token: 'not-a-token' }) })).status, 400)
+  const closeCode = (token: string) => new Promise<number>((ok) => { const w = new WebSocket(`${base.replace('http', 'ws')}/ws?token=${token}`); w.on('close', (c) => ok(c)); w.on('open', () => setTimeout(() => w.close(1000), 300)) })
+  assert.equal(await closeCode('not-a-device'), CLOSE_UNPAIRED, 'an unknown device is refused')
+  assert.equal(await closeCode(a.device), 1000, "A's glasses reach A's space")
+  srv.close()
+  delete process.env.KEPT_MULTI
 }
 
 console.log('server selfcheck: ok')

@@ -109,6 +109,15 @@
       <div id="jobs" class="panel desk"></div>
     </section>
 
+    <section id="notionWrap" hidden>
+      <div class="label" style="margin-bottom:10px">Notion</div>
+      <form id="notionForm" class="panel tgform" style="display:flex;gap:10px;padding:12px 16px;align-items:center">
+        <input id="notionToken" type="password" placeholder="Paste your Notion integration token (ntn_… or secret_…)" autocomplete="off">
+        <button type="submit">Save</button>
+      </form>
+      <div class="note" id="notionNote" style="margin-top:6px">Create an internal integration at notion.so/profile/integrations, copy its token here, then share a page with it in Notion (••• → Connections). Kept reads only what you share.</div>
+    </section>
+
     <section id="watchWrap" hidden>
       <div class="label" style="margin-bottom:10px">Telegram chats on your lens</div>
       <form id="watchForm" class="panel tgform" style="display:flex;gap:10px;padding:12px 16px;align-items:center">
@@ -151,7 +160,7 @@
     function render(st) {
       const signedIn = st.signedIn
       show('signedOut', !signedIn); show('pairForm', !signedIn || pairing)
-      for (const id of ['signedIn', 'tiles', 'deskWrap', 'jobsWrap', 'watchWrap', 'routinesWrap', 'controls']) show(id, signedIn)
+      for (const id of ['signedIn', 'tiles', 'deskWrap', 'jobsWrap', 'notionWrap', 'watchWrap', 'routinesWrap', 'controls']) show(id, signedIn)
       const live = $('live')
       live.classList.toggle('on', Boolean(signedIn && st.glasses.connected))
       live.querySelector('span').textContent = signedIn && st.glasses.connected ? 'LIVE' : 'OFFLINE'
@@ -194,6 +203,7 @@
         row.append(Object.assign(document.createElement('span'), { className: 'g', textContent: j.status === 'done' ? '√' : j.status === 'failed' ? '!' : '●' }), body, side)
         return row
       }) : [Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No jobs yet. Hold and say "research…" or "draft…" and Kept works on it in the background.' })]))
+      if (st.notion && !$('notionNote').dataset.set) $('notionNote').textContent = st.notion.configured ? (st.notion.own ? 'Connected with your token. Kept reads only the pages you shared with it.' : 'Using this server's Notion.') : $('notionNote').textContent
       // Watched chats: fill the field once (don't overwrite what is being typed).
       if (document.activeElement !== $('watchNames') && !$('watchNames').dataset.loaded) { $('watchNames').value = (st.telegram.watch || []).join(', '); $('watchNames').dataset.loaded = '1' }
       // Routines: the standing ones, with an on/off switch. The meeting brief is built in.
@@ -296,6 +306,14 @@
     }
     refresh()
     setInterval(() => document.visibilityState === 'visible' && refresh(), 3000)
+    $('notionForm').addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const r = await fetch('/api/notion/token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: $('notionToken').value }) })
+      const j = await r.json().catch(() => ({}))
+      $('notionNote').dataset.set = '1'
+      $('notionNote').textContent = r.ok ? (j.cleared ? 'Notion disconnected.' : `Connected as ${j.bot}. ${j.pages ? `${j.pages}+ shared page${j.pages > 1 ? 's' : ''} visible.` : 'Now share a page with it in Notion (••• → Connections).'}`) : (j.error || 'Could not save.')
+      $('notionToken').value = ''
+    })
     $('watchForm').addEventListener('submit', async (e) => {
       e.preventDefault()
       const r = await fetch('/api/tg/watch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ names: $('watchNames').value }) })

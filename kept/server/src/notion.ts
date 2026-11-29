@@ -1,15 +1,18 @@
 // Notion via the official API with an internal integration token. Reads freely; the one write (a task in
 // the Projects database, which the team can see) goes through an approval like every other send.
 import type { Db } from './db.ts'
-import { getSetting, putSetting } from './secrets.ts'
+import { getSecret, getSetting, putSetting } from './secrets.ts'
 
 const VERSION = '2022-06-28'
-export const notionConfigured = () => Boolean(process.env.NOTION_TOKEN)
+// Whose Notion: the person's own token (pasted on their dashboard, sealed in their database) or, on a
+// single-user server, NOTION_TOKEN. A multi-user server (KEPT_MULTI=1) never falls back to the server's.
+export const notionToken = (db?: Db) => (db ? getSecret(db, 'notion.token') : null) || (process.env.KEPT_MULTI === '1' ? null : (process.env.NOTION_TOKEN ?? null))
+export const notionConfigured = (db?: Db) => Boolean(notionToken(db))
 
-export async function notionApi(path: string, body?: object, method?: string): Promise<any> {
+export async function notionApi(path: string, body?: object, method?: string, db?: Db): Promise<any> {
   const res = await fetch(`https://api.notion.com/v1/${path}`, {
     method: method ?? (body ? 'POST' : 'GET'),
-    headers: { authorization: `Bearer ${process.env.NOTION_TOKEN}`, 'Notion-Version': VERSION, 'content-type': 'application/json' },
+    headers: { authorization: `Bearer ${notionToken(db)}`, 'Notion-Version': VERSION, 'content-type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(15_000),
   })
@@ -24,8 +27,8 @@ const titleOf = (r: any) =>
 
 export type NotionHit = { id: string; object: 'page' | 'database'; title: string; url: string; edited: number; props: Record<string, string> }
 
-export async function notionSearch(query: string, limit = 5): Promise<NotionHit[]> {
-  const r = await notionApi('search', { query, page_size: limit, sort: { direction: 'descending', timestamp: 'last_edited_time' } })
+export async function notionSearch(query: string, limit = 5, db?: Db): Promise<NotionHit[]> {
+  const r = await notionApi('search', { query, page_size: limit, sort: { direction: 'descending', timestamp: 'last_edited_time' } }, undefined, db)
   return r.results.map((x: any) => ({ id: x.id, object: x.object, title: titleOf(x), url: x.url, edited: Date.parse(x.last_edited_time), props: x.object === 'page' ? flatProps(x) : {} }))
 }
 
@@ -50,8 +53,8 @@ function flatProps(page: any): Record<string, string> {
 }
 
 // A page's readable text (first 100 blocks, bounded), for the model to read.
-export async function notionPageText(id: string, max = 4000): Promise<string> {
-  const r = await notionApi(`blocks/${id}/children?page_size=100`)
+export async function notionPageText(id: string, max = 4000, db?: Db): Promise<string> {
+  const r = await notionApi(`blocks/${id}/children?page_size=100`, undefined, undefined, db)
   const lines: string[] = []
   for (const b of r.results) {
     const t = b[b.type]?.rich_text
@@ -64,18 +67,18 @@ export async function notionPageText(id: string, max = 4000): Promise<string> {
 }
 
 // A database's rows as flat records (title + a few simple properties), for status rollups.
-export async function notionQuery(databaseId: string, limit = 50): Promise<Record<string, string>[]> {
-  const r = await notionApi(`databases/${databaseId}/query`, { page_size: limit })
+export async function notionQuery(databaseId: string, limit = 50, db?: Db): Promise<Record<string, string>[]> {
+  const r = await notionApi(`databases/${databaseId}/query`, { page_size: limit }, undefined, db)
   return r.results.map(flatProps)
 }
 
 // Search → read the top pages: their properties (for database rows) and their text. What Ask and jobs read.
-export async function notionGather(query: string, pages = 2) {
-  const hits = (await notionSearch(query, 6)).filter((h) => h.object === 'page').slice(0, pages)
+export async function notionGather(query: string, pages = 2, db?: Db) {
+  const hits = (await notionSearch(query, 6, db)).filter((h) => h.object === 'page').slice(0, pages)
   return Promise.all(
     hits.map(async (h) => {
       const props = Object.entries(h.props).filter(([, v]) => v !== h.title).map(([k, v]) => `${k}: ${v}`).join(' · ')
-      const body = await notionPageText(h.id, 2500).catch(() => '')
+      const body = await notionPageText(h.id, 2500, db).catch(() => '')
       return { title: h.title, url: h.url, edited: h.edited, text: [props, body].filter(Boolean).join('\n') }
     }),
   )
@@ -85,7 +88,7 @@ export async function notionGather(query: string, pages = 2) {
 export async function projectsDb(db: Db): Promise<string | null> {
   const cached = getSetting(db, 'notion.projectsDb')
   if (cached) return cached
-  const r = await notionApi('search', { query: 'Projects', filter: { property: 'object', value: 'database' } })
+  const r = await notionApi('search', { query: 'Projects', filter: { property: 'object', value: 'database' } }, undefined, db)
   const id = (r.results as any[]).find((d) => /project/i.test(d.title?.[0]?.plain_text ?? ''))?.id ?? (r.results as any[])[0]?.id
   if (id) putSetting(db, 'notion.projectsDb', id)
   return id ?? null
@@ -97,6 +100,6 @@ export async function addTask(db: Db, p: { name: string; due: string }): Promise
   if (!id) throw new Error('no Projects database shared with Kept')
   const t = (content: string) => [{ type: 'text', text: { content } }]
   const props = { Name: { title: t(p.name) }, Status: { select: { name: 'Not started' } }, Owner: { rich_text: t('You') }, ...(p.due ? { Due: { date: { start: p.due } } } : {}) }
-  const page = await notionApi('pages', { parent: { database_id: id }, properties: props })
+  const page = await notionApi('pages', { parent: { database_id: id }, properties: props }, undefined, db)
   return String(page.id)
 }

@@ -17,10 +17,10 @@ const dayShort = (t: number, tz: string) => new Intl.DateTimeFormat('en-GB', { t
 
 // ── Status: the Notion "Projects" database, rolled up ────────────────────────────
 export async function statusPanel(db: Db, tz: string): Promise<Panel> {
-  if (!notionConfigured()) return { head: 'STATUS · Notion not connected', left: ['No project data'], right: ['Add NOTION_TOKEN', 'and share a Projects', 'database with Kept'], foot: 'Notion' }
+  if (!notionConfigured(db)) return { head: 'STATUS · Notion not connected', left: ['No project data'], right: ['Add your Notion token', 'on the dashboard and', 'share a Projects page'], foot: 'Notion' }
   const id = await projectsDb(db)
   if (!id) return { head: 'STATUS · no Projects database', left: ['Nothing shared yet'], right: ['Share a Projects', 'database with the', 'Kept integration'], foot: 'Notion' }
-  const rows = await notionQuery(id, 100)
+  const rows = await notionQuery(id, 100, db)
   const statusOf = (r: Record<string, string>) => r.Status ?? r.status ?? ''
   const nameOf = (r: Record<string, string>) => r.Name ?? r.Title ?? Object.values(r)[0] ?? ''
   const counts = new Map<string, number>()
@@ -85,7 +85,7 @@ export async function briefPanel(db: Db, deps: { tz: string; tg: TgUser | null; 
     // The thread WITH this person (their one chat, if any), not every message that mentions their name.
     who && deps.tg?.connected() ? soft(deps.tg.resolve(who.name).then((p) => (p ? deps.tg!.history(p.id, 5) : [])), []) : Promise.resolve([]),
     who ? soft(gmailSearch(db, `from:${who.email} OR to:${who.email}`), []) : Promise.resolve([]),
-    notionConfigured() ? soft(notionGather(ev.title.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter((w) => w.length > 2).slice(0, 3).join(' '), 1), []) : Promise.resolve([]),
+    notionConfigured(db) ? soft(notionGather(ev.title.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter((w) => w.length > 2).slice(0, 3).join(' '), 1, db), []) : Promise.resolve([]),
   ])
   const sources = ['Calendar', ...(company ? ['Crustdata'] : []), ...(tg.length ? ['Telegram'] : []), ...(mail.length ? ['Gmail'] : []), ...(notes.length ? ['Notion'] : [])]
   const fallback: Panel = {

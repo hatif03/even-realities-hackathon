@@ -85,7 +85,7 @@ export function taskRunner(deps: { db: Db; tz: () => string; tg: TgUser }): Runn
     const [tg, gm, no, cal] = await Promise.all([
       p.telegram && deps.tg.connected() ? ctx.step('telegram', () => soft(deps.tg.search(p.telegram, 8))) : [],
       p.gmail && google ? ctx.step('gmail', () => soft(gmailSearch(db, p.gmail))) : [],
-      p.notion && notionConfigured() ? ctx.step('notion', () => soft(notionGather(p.notion))) : [],
+      p.notion && notionConfigured(db) ? ctx.step('notion', () => soft(notionGather(p.notion, 2, db))) : [],
       p.calendar && google ? ctx.step('calendar', () => soft(calendarNext(db))) : [],
     ])
     const company = p.domain ? await ctx.step('company', () => companyFacts(db, p.domain, p.company).catch((err) => (console.warn('[task] company facts failed:', (err as Error).message), null))) : null

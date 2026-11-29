@@ -39,7 +39,7 @@ export function createAgent(d: { db: Db; desk: Desk; jobs: Jobs; routines: Routi
           return reply((err as Error).message, 'ROUTINE')
         }
       case 'todo': {
-        if (!notionConfigured()) return reply("Notion isn't connected, so there's no task list to add to.", 'NOTION')
+        if (!notionConfigured(d.db)) return reply("Notion isn't connected, so there's no task list to add to.", 'NOTION')
         const task = (a.task || a.title || request).slice(0, 80)
         const id = d.desk.add(
           { kind: 'promise', head: 'ADD TASK · Notion Projects', action: task, detail: `Owner: You${a.due ? ` · ${dueText(a.due)}` : ''}\nStatus: Not started`, actions: [{ id: 'send', label: 'Add' }, { id: 'later', label: 'Later' }, { id: 'drop', label: 'Drop' }], flags: [], priority: 80 },

@@ -8,7 +8,7 @@ import { confirmPairing, createWebSession, deviceForToken, endWebSession, pairin
 import { runSession, type Session } from './session.ts'
 import { createDesk } from './desk.ts'
 import { authUrl, finishAuth, gfetch, googleConfigured, googleEmail, sendEmail } from './google.ts'
-import { getSetting, putSecret } from './secrets.ts'
+import { getSecret, getSetting, putSecret } from './secrets.ts'
 import { refreshDemo } from './demo.ts'
 import { startBot } from './telegram-bot.ts'
 import { createTgUser, tgUserConfigured } from './tg-user.ts'
@@ -18,7 +18,7 @@ import { createRoutines, type Routines } from './routines.ts'
 import { briefPanel } from './panels.ts'
 import { createAgent } from './agent.ts'
 import { archiveMail, draftReply, telegramCard } from './inbox.ts'
-import { addTask } from './notion.ts'
+import { addTask, notionApi, notionConfigured } from './notion.ts'
 import { putSetting } from './secrets.ts'
 import { watchList, type Incoming } from './tg-user.ts'
 import { selftest } from './selftest.ts'
@@ -37,7 +37,7 @@ async function readJson(req: IncomingMessage, limit = 10_000): Promise<any> {
   return body ? JSON.parse(body) : {}
 }
 
-export function createApp(db: Db, opts: { bot?: boolean } = {}) {
+export function createApp(db: Db, opts: { bot?: boolean; telegram?: boolean } = {}) {
   // A hosted instance gets its Google account from the environment (no OAuth redirect to register there).
   if (process.env.KEPT_GOOGLE_REFRESH_TOKEN) {
     putSecret(db, 'google.refresh', process.env.KEPT_GOOGLE_REFRESH_TOKEN)
@@ -160,7 +160,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
     } else if (e.type === 'dropped' && job.status === 'needs_input') jobs.cancel(job.id)
     desk.refresh()
   })
-  if (opts.bot !== false)
+  if ((opts.telegram ?? opts.bot) !== false)
     void tg.connect().then((ok) => ok && console.log(`[telegram] account connected (${tg.me()})`)).catch((err) => console.warn('[telegram] reconnect failed:', err.message))
   // Glasses off (no lens connected) → anything that would send asks in Telegram instead.
   desk.on((e) => {
@@ -182,6 +182,7 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
       google: { configured: googleConfigured(), email: googleEmail(db) ?? null, renewBy: connectedAt ? connectedAt + 7 * 864e5 : null },
       telegram: { configured: Boolean(bot), linked: bot?.linked() ?? false, bot: getSetting(db, 'tg.botUsername') ?? null, account: { configured: tgUserConfigured(), connected: tg.connected(), me: tg.connected() ? (tg.me() ?? null) : null }, watch: watchList(db) },
       speech: { deepgram: Boolean(process.env.DEEPGRAM_API_KEY) },
+      notion: { configured: notionConfigured(db), own: Boolean(getSecret(db, 'notion.token')) },
       ai: { model: process.env.LLM_MODEL || 'IFM/K2-Horizon-375B-A23B', configured: Boolean(process.env.LLM_API_KEY || process.env.IFM_API_KEY) },
       desk: desk.list(),
       routines: routines?.list() ?? [],
@@ -320,6 +321,18 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
         const start = Date.now() + Number(minutes) * 60_000
         const iso = (t: number) => new Date(t).toISOString()
         return json(200, { id: await insertEvent(db, { summary: String(title), start: iso(start), end: iso(start + 30 * 60_000), timeZone: 'UTC', attendees: [] }) })
+      }
+      if (route === 'POST /api/notion/token') {
+        // Your own Notion: an internal integration token, checked against Notion before it is kept (sealed).
+        if (!signedIn(req)) return json(401, { error: 'sign in' })
+        const token = String((await readJson(req)).token ?? '').trim()
+        if (!token) return void (putSecret(db, 'notion.token', ''), json(200, { ok: true, cleared: true }))
+        const me = await fetch('https://api.notion.com/v1/users/me', { headers: { authorization: `Bearer ${token}`, 'Notion-Version': '2022-06-28' } }).then((r) => r.json()).catch(() => null)
+        if (!me || me.object !== 'user') return json(400, { error: "Notion didn't accept that token." })
+        putSecret(db, 'notion.token', token)
+        putSetting(db, 'notion.projectsDb', '')
+        const shared = await notionApi('search', { page_size: 5 }, undefined, db).catch(() => ({ results: [] }))
+        return json(200, { ok: true, bot: me.name ?? 'integration', pages: (shared.results ?? []).length })
       }
       if (route === 'POST /api/tg/watch' && (signedIn(req) || dev)) {
         // The chats whose new messages reach the lens, by name (comma-separated); empty = none.

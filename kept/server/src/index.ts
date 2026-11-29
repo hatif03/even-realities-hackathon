@@ -9,10 +9,12 @@ process.on('uncaughtException', (err: NodeJS.ErrnoException) => {
 
 import { openDb } from './db.ts'
 import { createApp } from './app.ts'
+import { startMulti } from './multi.ts'
 
 const port = Number(process.env.PORT ?? 8787)
-const { server } = createApp(openDb())
-server.listen(port, () => {
+// KEPT_MULTI=1: a public server where each person who pairs gets a private Kept of their own (multi.ts).
+if (process.env.KEPT_MULTI === '1') startMulti(port)
+else createApp(openDb()).server.listen(port, () => {
   console.log(`kept server on http://localhost:${port}  (pair at /pair)`)
   if (!process.env.DEEPGRAM_API_KEY) console.log('no DEEPGRAM_API_KEY: transcription off; use POST /dev/say to inject speech')
 })

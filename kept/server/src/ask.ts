@@ -73,7 +73,7 @@ export async function ask(
     plan.telegram && ctx.telegram ? safe(ctx.telegram(plan.telegram)) : Promise.resolve([]),
     plan.gmail && ctx.google ? safe(gmailSearch(ctx.db, plan.gmail)) : Promise.resolve([]),
     plan.calendar && ctx.google ? safe(calendarNext(ctx.db)) : Promise.resolve([]),
-    plan.notion && notionConfigured() ? safe(notionGather(plan.notion, 3)) : Promise.resolve([]),
+    plan.notion && notionConfigured(ctx.db) ? safe(notionGather(plan.notion, 3, ctx.db)) : Promise.resolve([]),
   ])
   const snippets: Snippet[] = [
     ...tg.map((m) => ({ app: 'Telegram' as const, who: m.out ? `you to ${m.who}` : m.who, when: m.when, text: m.text })),
