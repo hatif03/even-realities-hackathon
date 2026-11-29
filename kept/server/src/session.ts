@@ -152,8 +152,11 @@ export function runSession(ws: WebSocket, device: { id: string; mode: string }, 
         const scheduled = i.kind === 'schedule_request' && googleEmail(db) ? await scheduleCardFor(db, i, tz).catch((err) => (console.warn('[schedule] failed:', err.message), null)) : null
         // Channel: the person's Telegram chat first, then their email address, else no Send (edit or hold).
         const base = cardFor(i)
-        // KEPT_DEMO_PEER=me (recordings only): a name not in your chats goes to your Saved Messages, labelled so.
-        const resolve = (who: string) => tg!.resolve(who).then((p) => p ?? (process.env.KEPT_DEMO_PEER === 'me' ? { id: 'me', display: 'Saved Messages (demo)' } : null))
+        // KEPT_DEMO_PEER (recordings only): a name not in your chats goes to that chat instead ("me" = Saved
+        // Messages, or the exact title of one of your chats, e.g. a group made for the recording).
+        const demoPeer = process.env.KEPT_DEMO_PEER
+        const fallback = () => (!demoPeer ? null : demoPeer === 'me' ? { id: 'me', display: 'Saved Messages' } : tg!.resolveChat(demoPeer))
+        const resolve = (who: string) => tg!.resolve(who).then((p) => p ?? fallback())
         let built = scheduled ?? (tg?.connected() ? await routeTelegram(base, i, resolve) : base)
         if (!scheduled && built.approval?.kind !== 'telegram.send' && googleEmail(db)) {
           const byEmail = await routeEmail(base, i, (who) => findEmail(db, who))

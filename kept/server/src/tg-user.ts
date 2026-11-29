@@ -136,6 +136,22 @@ export function createTgUser(db: Db) {
     return Promise.all(msgs.reverse().filter((m) => m.message).map(async (m) => ({ who: nameOf(await m.getSender().catch(() => undefined)), text: m.message.slice(0, 400), out: Boolean(m.out), when: m.date * 1000 })))
   }
 
+  // A chat of any kind by its exact title (a group or channel included): for demo sends to a named chat.
+  async function resolveChat(title: string): Promise<Peer | null> {
+    if (!client) return null
+    const hit = (await client.getDialogs({ limit: 200 })).find((d) => (d.title ?? '') === title)
+    return hit ? { id: String(hit.id), display: hit.title ?? title } : null
+  }
+
+  // A group with only the wearer in it (a supergroup can have one member), unless one by that title exists.
+  async function createGroup(title: string): Promise<Peer> {
+    if (!client) throw new Error('Telegram account not connected')
+    const existing = await resolveChat(title)
+    if (existing) return existing
+    await client.invoke(new Api.channels.CreateChannel({ title, about: 'Kept demo chat', megagroup: true }))
+    return (await resolveChat(title))!
+  }
+
   // Only the executor calls this, with an approved payload.
   async function send(peerId: string, text: string) {
     if (!client) throw new Error('Telegram account not connected')
@@ -144,7 +160,7 @@ export function createTgUser(db: Db) {
     return String(m.id)
   }
 
-  return { connect, startLogin, submitCode, submitPassword, resolve, search, send, history, onIncoming: (fn: (m: Incoming) => void) => void listeners.push(fn), connected: () => Boolean(client), me: () => getSetting(db, 'tg.me') }
+  return { connect, startLogin, submitCode, submitPassword, resolve, resolveChat, createGroup, search, send, history, onIncoming: (fn: (m: Incoming) => void) => void listeners.push(fn), connected: () => Boolean(client), me: () => getSetting(db, 'tg.me') }
 }
 
 export type TgUser = ReturnType<typeof createTgUser>

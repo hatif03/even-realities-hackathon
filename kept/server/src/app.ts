@@ -8,7 +8,8 @@ import { confirmPairing, createWebSession, deviceForToken, endWebSession, pairin
 import { runSession, type Session } from './session.ts'
 import { createDesk } from './desk.ts'
 import { authUrl, finishAuth, gfetch, googleConfigured, googleEmail, sendEmail } from './google.ts'
-import { getSetting } from './secrets.ts'
+import { getSetting, putSecret } from './secrets.ts'
+import { refreshDemo } from './demo.ts'
 import { startBot } from './telegram-bot.ts'
 import { createTgUser, tgUserConfigured } from './tg-user.ts'
 import { useCalendar, useGmail, useNotion, useTelegram } from './executor.ts'
@@ -37,6 +38,18 @@ async function readJson(req: IncomingMessage, limit = 10_000): Promise<any> {
 }
 
 export function createApp(db: Db, opts: { bot?: boolean } = {}) {
+  // A hosted instance gets its Google account from the environment (no OAuth redirect to register there).
+  if (process.env.KEPT_GOOGLE_REFRESH_TOKEN) {
+    putSecret(db, 'google.refresh', process.env.KEPT_GOOGLE_REFRESH_TOKEN)
+    putSetting(db, 'google.email', process.env.KEPT_GOOGLE_EMAIL || 'demo')
+    if (!getSetting(db, 'google.connectedAt')) putSetting(db, 'google.connectedAt', String(Date.now()))
+  }
+  // The public judge server keeps the demo world alive: a meeting always coming up, mail waiting.
+  if (process.env.KEPT_DEMO_WORLD === '1') {
+    const tick = () => void (googleEmail(db) ? refreshDemo(db) : Promise.resolve()).catch((err) => console.warn('[demo] refresh failed:', err.message))
+    tick()
+    setInterval(tick, 15 * 60_000).unref()
+  }
   const sessions = new Set<Session>()
   const desk = createDesk(db, (v) => sessions.forEach((s) => s.show(v)))
   const bot = opts.bot === false ? null : startBot(db, desk)
@@ -324,6 +337,10 @@ export function createApp(db: Db, opts: { bot?: boolean } = {}) {
         // Scenario runner: what @KeptBot would answer to a message (no Telegram round trip).
         const r = await agent.handle(String((await readJson(req)).text ?? ''), 'telegram')
         return json(200, r)
+      }
+      if (route === 'POST /dev/tg-group' && dev) {
+        // Recording setup: a Telegram group of the wearer's own (only them) for demo sends to land in.
+        return json(200, await tg.createGroup(String((await readJson(req)).title ?? 'Acme pilot')))
       }
       if (route === 'POST /dev/drop' && dev) {
         // Scenario cleanup: drop a card without tapping (a mis-tap could land on Send).
