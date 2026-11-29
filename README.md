@@ -2,7 +2,7 @@
 
 <img src="docs/media/banner.png" alt="Kept: promises, kept before the conversation ends. An AI assistant for Even Realities G2 glasses." width="100%">
 
-**[Watch the demo (2:16)](docs/media/kept-demo.mp4)** · **[What it does](#what-it-does)** · **[How it works](#how-it-works)** · **[Try it](#try-it)** · **[Tests](#tests)** · **[Submission](SUBMISSION.md)**
+**[Watch the demo (2:16)](docs/media/kept-demo.mp4)** · **[What it does](#what-it-does)** · **[How it works](#how-it-works)** · **[Try it (hosted or local)](#try-it)** · **[What to try](#what-to-try)** · **[Tests](#tests)** · **[Submission](SUBMISSION.md)**
 
 Heads Up: Even Realities Hackathon · **AI Assistants & Work** + **Messaging & News** (+ Best Telegram integration)
 
@@ -86,21 +86,112 @@ flowchart LR
 
 ## Try it
 
-**On your G2 or in the simulator, with your own accounts (3 minutes):**
-1. Install `kept.ehpk` from the **[latest release](https://github.com/hatif03/even-realities-hackathon/releases/latest)**.
-2. Open Kept and type the code it shows at **https://13-205-215-243.sslip.io**. That creates your own private Kept, with a separate database per person.
-3. Connect Google, Telegram and Notion on the dashboard.
+There are two ways to try Kept. **A** takes about 3 minutes and uses the hosted server. **B** runs everything on your machine, with your own keys.
 
-**Run your own server.** Requirements: Node 24+. Full setup, environment and service notes: **[kept/README.md](kept/README.md)**.
+### A. The hosted server, with your own accounts (≈ 3 minutes)
+
+Every person who pairs with https://13-205-215-243.sslip.io gets **their own private Kept**: a separate database, with cards, jobs and connections nobody else can see.
+
+1. **Get Kept on your glasses or in the simulator.**
+   - **G2:** install `kept.ehpk` from the **[latest release](https://github.com/hatif03/even-realities-hackathon/releases/latest)**, using the Even Hub developer tools or the Even app.
+   - **Simulator** (no glasses needed; Node 24+):
+     ```sh
+     git clone https://github.com/hatif03/even-realities-hackathon.git && cd even-realities-hackathon/kept/glasses
+     npm install
+     echo "VITE_KEPT_SERVER=https://13-205-215-243.sslip.io" > ../.env
+     npm run dev          # leave running
+     npm run simulate     # in a second terminal: the official Even Hub simulator opens
+     ```
+2. **Pair.** The lens shows a six-digit code. Open **https://13-205-215-243.sslip.io** on your phone or laptop and type it. The glasses connect, and the dashboard signs you in.
+3. **Connect your accounts** on the dashboard. Each is optional:
+   - **Google** (Calendar, Gmail, Drive): click **Connect**. Google warns the app isn't verified yet: choose *Advanced → Go to Kept*, then **Allow**.
+   - **Telegram account:** **Log in** with your phone number, then the code Telegram sends you, then your 2FA password if you use one.
+   - **Notion:** create an internal integration at [notion.so/profile/integrations](https://www.notion.so/profile/integrations). Paste its token in the **Notion** field, then share a page with it in Notion (••• → Connections).
+4. **Try it.** See [What to try](#what-to-try) below.
+
+### B. Run everything yourself
+
+**You need:** Node 24+ and Git. Windows, macOS and Linux all work.
+
+**1. Clone and install**
 
 ```sh
-cp kept/.env.example kept/.env        # add the keys you have; every service is optional except DEBUG_TOKEN
-cd kept/server  && npm install && npm run dev        # http://localhost:8787 (dashboard + pairing)
-cd kept/glasses && npm install && npm run dev        # the plugin (Vite)
-cd kept/glasses && npm run simulate                  # official Even Hub simulator
+git clone https://github.com/hatif03/even-realities-hackathon.git
+cd even-realities-hackathon/kept
+cp .env.example .env
+(cd server && npm install) && (cd glasses && npm install)
 ```
 
-The lens shows a pairing code. Type it on the dashboard, then connect Google, Telegram and Notion there. `npm run notion:seed` and `npm run demo:seed` load the demo story used in the video: a fictional Acme pilot, with mail from the reserved `acme.example` domain.
+**2. Fill in `kept/.env`.** Two values are required; the rest switch features on.
+
+| Variable | Required? | Where to get it | Unlocks |
+| --- | --- | --- | --- |
+| `KEPT_ENC_KEY` | **yes** | `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` | Sealing stored tokens (AES-256-GCM) |
+| `DEBUG_TOKEN` | **yes** | Any long random string | The test routes (`/dev/*`) and the test suites |
+| `IFM_API_KEY`, or `LLM_API_KEY` + `LLM_BASE_URL` + `LLM_MODEL` | for anything smart | [IFM](https://docs.ifm.ai), or any OpenAI-compatible provider, e.g. `LLM_BASE_URL=https://api.openai.com/v1` with `LLM_MODEL=gpt-4o-mini` | Detection, drafts, Ask, briefs, jobs |
+| `DEEPGRAM_API_KEY` | for speech | [console.deepgram.com](https://console.deepgram.com) (free credits) | Live listening, push-to-talk, Telegram voice notes |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | for Google | See step 5 | Calendar, Gmail, Drive, contacts |
+| `TG_BOT_TOKEN` | for the bot | [@BotFather](https://t.me/BotFather) → `/newbot` | Approvals and chat when the glasses are off |
+| `TG_API_ID`, `TG_API_HASH` | for your Telegram account | [my.telegram.org](https://my.telegram.org) → API development tools | Reading the chats you pick, sending as you |
+| `NOTION_TOKEN` | for Notion | [notion.so/profile/integrations](https://www.notion.so/profile/integrations) → new internal integration | Status, answers from notes, tasks |
+| `CRUSTDATA_API_KEY` | optional | [crustdata.com](https://crustdata.com) | Company facts in briefs and research |
+| `CREATEOS_API_KEY` | optional | CreateOS dashboard (sign the `createos` CLI in with it) | Kept's own computer: sandboxes for web reading and code |
+
+**3. Start the three parts** (three terminals, from `kept/`):
+
+```sh
+cd server  && npm run dev       # the Kept server: http://localhost:8787 (dashboard and pairing)
+cd glasses && npm run dev       # the glasses plugin (Vite, http://localhost:5173)
+cd glasses && npm run simulate  # the official Even Hub simulator; it loads the plugin
+```
+
+**4. Pair.** The lens shows a code. Open <http://localhost:8787>, type the code, and the dashboard signs in for 30 days.
+
+**5. Connect your services** from the dashboard tiles:
+- **Google:**
+  1. In [Google Cloud](https://console.cloud.google.com), create a project and enable the Gmail, Google Calendar, Google Drive and People APIs.
+  2. On **Google Auth Platform**, choose **Audience: External** and add yourself as a test user.
+  3. Under **Clients**, create a **Web application** client with the redirect URI `http://localhost:8787/oauth/google/callback`.
+  4. Put its ID and secret in `.env`, restart the server and click **Connect**.
+- **Telegram:**
+  - The bot: click **Link** and press Start in the chat that opens.
+  - Your account: click **Log in**, then enter your phone number, the code and your password if you use 2FA.
+  - On the dashboard, under *Telegram chats on your lens*, list the chats whose new messages Kept should draft replies for.
+- **Notion:** share one page with your integration (••• → Connections). `npm run notion:seed` in `server/` then fills it with the demo Projects board and notes.
+
+**6. Load the demo story (optional).** Run `npm run demo:seed -- --meeting-in=10` in `server/`. It adds a fictional "Acme pilot" to your Google account:
+- three unread emails from the reserved `acme.example` domain, inserted and never sent
+- a meeting 10 minutes out, with no invites sent
+
+`--clean` removes them.
+
+**7. Package your own `.ehpk`.** For real G2 glasses the server must be reachable over HTTPS. Set `VITE_KEPT_SERVER=https://your-host` in `.env`, then run `npm run pack` in `glasses/`. The network whitelist follows that setting. To host one server for several people, run it with `KEPT_MULTI=1`, which gives each person who pairs a private space.
+
+### What to try
+
+| Do this | You should see |
+| --- | --- |
+| Say *"I'll send you the pilot plan by Friday"*. Without a microphone, use the curl below | A **YOU SAID** card with the message drafted. Tap **Send**, then a 5-second undo bar, then SENT |
+| Say *"Can we do 30 minutes tomorrow at 3?"* | A **THEY ASKED** card that checks your calendar for a clash and offers a **Hold** |
+| Hold the touchpad (in the simulator: long-press) and ask *"What's on my calendar tomorrow?"* | An answer that names its source |
+| Menu → **Brief** / **Status** / **Inbox** | The next meeting's brief / your Notion projects / one card per unread email |
+| Ask *"Research Notion and draft a one-pager on how they price teams"* | *Started*, and later a **DONE** card, with a Google Doc in Drive `/Kept/research` |
+| Ask *"Every Friday at 4 pm, draft my weekly update"* | A routine, listed on the dashboard |
+| Message your bot *"What's blocked on my projects?"* | An answer in Telegram; anything that would send comes with Send / Later / Drop |
+
+To test without a microphone, or to script it, inject speech with your `DEBUG_TOKEN`:
+
+```sh
+curl -X POST localhost:8787/dev/say -H "authorization: Bearer $DEBUG_TOKEN" -H "content-type: application/json" \
+     -d '{"text":"I will send you the pilot plan by Friday.","role":"self"}'
+```
+
+### Troubleshooting
+- **`KEPT_ENC_KEY must be 32 bytes, base64`:** generate one with the command in the table above.
+- **Google says "access blocked":** add your account as a test user, or publish the app (Google Auth Platform → Audience).
+- **Status says "no Projects database":** share a page with your Notion integration, then run `npm run notion:seed`.
+- **The lens says "Server unreachable":** the server isn't running, or `VITE_KEPT_SERVER` points somewhere else. The lens retries on its own.
+- **Driving the simulator by script:** its automation API is on `:9898`, and `POST /api/input` needs `content-type: application/json`. Full details are in [kept/README.md](kept/README.md).
 
 ## Tests
 
