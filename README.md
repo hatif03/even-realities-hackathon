@@ -108,7 +108,7 @@ Every person who pairs with https://13-205-215-243.sslip.io gets **their own pri
 3. **Connect your accounts** on the dashboard. Each is optional:
    - **Google** (Calendar, Gmail, Drive): click **Connect**. Google warns the app isn't verified yet: choose *Advanced → Go to sslip.io (unsafe)*, then scroll down and **Continue**.
    - **Telegram account:** **Log in** with your phone number, then the code Telegram sends you, then your 2FA password if you use one.
-   - **Notion:** create an internal integration at [notion.so/profile/integrations](https://www.notion.so/profile/integrations). Paste its token in the **Notion** field, then share a page with it in Notion (••• → Connections).
+   - **Notion:** click **Connect Notion**, then on Notion's screen choose the pages Kept may read: your project tracker and notes. A database named like *Projects* powers Status and "add a task".
 4. **Try it.** See [What to try](#what-to-try) below.
 
 ### B. Run everything yourself
@@ -135,7 +135,8 @@ cp .env.example .env
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | for Google | See step 5 | Calendar, Gmail, Drive, contacts |
 | `TG_BOT_TOKEN` | for the bot | [@BotFather](https://t.me/BotFather) → `/newbot` | Approvals and chat when the glasses are off |
 | `TG_API_ID`, `TG_API_HASH` | for your Telegram account | [my.telegram.org](https://my.telegram.org) → API development tools | Reading the chats you pick, sending as you |
-| `NOTION_TOKEN` | for Notion | [notion.so/profile/integrations](https://www.notion.so/profile/integrations) → new internal integration | Status, answers from notes, tasks |
+| `NOTION_TOKEN` | for Notion | [app.notion.com/developers/connections](https://app.notion.com/developers/connections) → **New connection** → **API token**; then share a page with it (••• → Connections) | Status, answers from notes, tasks |
+| `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET` | optional | Same page → **New connection** → **OAuth**, any workspace, redirect URI `<KEPT_PUBLIC_URL>/oauth/notion/callback` (HTTPS only, so for a hosted server) | The **Connect Notion** button, so each person signs in with their own Notion |
 | `CRUSTDATA_API_KEY` | optional | [crustdata.com](https://crustdata.com) | Company facts in briefs and research |
 | `CREATEOS_API_KEY` | optional | CreateOS dashboard (sign the `createos` CLI in with it) | Kept's own computer: sandboxes for web reading and code |
 

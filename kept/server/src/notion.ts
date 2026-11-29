@@ -1,7 +1,9 @@
-// Notion via the official API with an internal integration token. Reads freely; the one write (a task in
+// Notion via the official API, with the person's own access: "Connect Notion" (OAuth, they pick the pages)
+// or a pasted API token. Reads freely; the one write (a task in
 // the Projects database, which the team can see) goes through an approval like every other send.
+import { randomBytes } from 'node:crypto'
 import type { Db } from './db.ts'
-import { getSecret, getSetting, putSetting } from './secrets.ts'
+import { getSecret, getSetting, putSecret, putSetting } from './secrets.ts'
 
 const VERSION = '2022-06-28'
 // Whose Notion: the person's own token (pasted on their dashboard, sealed in their database) or, on a
@@ -10,15 +12,72 @@ export const notionToken = (db?: Db) => (db ? getSecret(db, 'notion.token') : nu
 export const notionConfigured = (db?: Db) => Boolean(notionToken(db))
 
 export async function notionApi(path: string, body?: object, method?: string, db?: Db): Promise<any> {
-  const res = await fetch(`https://api.notion.com/v1/${path}`, {
-    method: method ?? (body ? 'POST' : 'GET'),
-    headers: { authorization: `Bearer ${notionToken(db)}`, 'Notion-Version': VERSION, 'content-type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
+  for (let i = 0; ; i++) {
+    const res = await fetch(`https://api.notion.com/v1/${path}`, {
+      method: method ?? (body ? 'POST' : 'GET'),
+      headers: { authorization: `Bearer ${notionToken(db)}`, 'Notion-Version': VERSION, 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (res.status === 401 && i === 0 && db && (await renewOnce(db))) continue // a signed-in access token expired
+    const j = await res.json()
+    if (!res.ok) throw new Error(`notion ${res.status}: ${j.message ?? ''}`)
+    return j
+  }
+}
+
+// "Connect Notion": a public OAuth connection. On Notion's own screen the person picks the pages Kept may
+// read (or duplicates its template). Both tokens are sealed in their database; the state ties the sign-in
+// to the space that began it.
+// Notion redirects only to HTTPS, so the button needs a public https:// KEPT_PUBLIC_URL (a hosted server).
+export const notionOAuth = () => Boolean(process.env.NOTION_CLIENT_ID && process.env.NOTION_CLIENT_SECRET && /^https:\/\//.test(process.env.KEPT_PUBLIC_URL ?? ''))
+const redirectUri = () => `${process.env.KEPT_PUBLIC_URL || 'http://localhost:8787'}/oauth/notion/callback`
+const states = new Map<string, { db: Db; until: number }>()
+
+export function notionAuthUrl(db: Db): string {
+  const state = randomBytes(16).toString('base64url')
+  states.set(state, { db, until: Date.now() + 10 * 60_000 })
+  return `https://api.notion.com/v1/oauth/authorize?${new URLSearchParams({ client_id: process.env.NOTION_CLIENT_ID!, response_type: 'code', owner: 'user', redirect_uri: redirectUri(), state })}`
+}
+
+async function tokenCall(body: Record<string, string>) {
+  const res = await fetch('https://api.notion.com/v1/oauth/token', {
+    method: 'POST',
+    headers: { authorization: `Basic ${Buffer.from(`${process.env.NOTION_CLIENT_ID}:${process.env.NOTION_CLIENT_SECRET}`).toString('base64')}`, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(15_000),
   })
-  const j = await res.json()
-  if (!res.ok) throw new Error(`notion ${res.status}: ${j.message ?? ''}`)
-  return j
+  const j = (await res.json().catch(() => ({}))) as any
+  if (!res.ok || !j.access_token) throw new Error(`notion oauth ${res.status}: ${j.error ?? ''}`)
+  return j as { access_token: string; refresh_token?: string; workspace_name?: string }
+}
+
+export async function finishNotion(db: Db, code: string, state: string): Promise<string> {
+  const s = states.get(state)
+  states.delete(state)
+  if (!s || s.db !== db || s.until < Date.now()) throw new Error('state expired or unknown')
+  const t = await tokenCall({ grant_type: 'authorization_code', code, redirect_uri: redirectUri() })
+  putSecret(db, 'notion.token', t.access_token)
+  putSecret(db, 'notion.refresh', t.refresh_token ?? '')
+  putSetting(db, 'notion.workspace', t.workspace_name ?? '')
+  putSetting(db, 'notion.projectsDb', '') // their board, found afresh
+  return t.workspace_name ?? 'Notion'
+}
+
+// One renewal at a time per person: Notion rotates the refresh token, so a second use of the old one fails.
+const renewing = new WeakMap<Db, Promise<boolean>>()
+function renewOnce(db: Db): Promise<boolean> {
+  const refresh = getSecret(db, 'notion.refresh')
+  if (!refresh || !notionOAuth()) return Promise.resolve(false)
+  let p = renewing.get(db)
+  if (!p) {
+    p = tokenCall({ grant_type: 'refresh_token', refresh_token: refresh })
+      .then((t) => (putSecret(db, 'notion.token', t.access_token), t.refresh_token && putSecret(db, 'notion.refresh', t.refresh_token), true))
+      .catch((err) => (console.warn('[notion] renew failed:', (err as Error).message), false))
+      .finally(() => renewing.delete(db))
+    renewing.set(db, p)
+  }
+  return p
 }
 
 const plain = (rich: any[] = []) => rich.map((t) => t.plain_text).join('')

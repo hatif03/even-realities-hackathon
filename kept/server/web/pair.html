@@ -111,11 +111,16 @@
 
     <section id="notionWrap" hidden>
       <div class="label" style="margin-bottom:10px">Notion</div>
+      <div id="notionSignIn" class="panel" style="display:flex;gap:14px;padding:12px 16px;align-items:center;justify-content:space-between;margin-bottom:8px" hidden>
+        <span id="notionState">Sign in with Notion, then pick the pages Kept may read.</span>
+        <a class="btn" id="notionGo" href="/oauth/notion/start">Connect Notion</a>
+      </div>
       <form id="notionForm" class="panel tgform" style="display:flex;gap:10px;padding:12px 16px;align-items:center">
         <input id="notionToken" type="password" placeholder="Paste your Notion integration token (ntn_… or secret_…)" autocomplete="off">
         <button type="submit">Save</button>
       </form>
-      <div class="note" id="notionNote" style="margin-top:6px">Create an internal integration at notion.so/profile/integrations, copy its token here, then share a page with it in Notion (••• → Connections). Kept reads only what you share.</div>
+      <div class="note" id="notionNote" style="margin-top:6px">Create an API token connection at app.notion.com/developers/connections, paste its token here, then share a page with it in Notion (••• → Connections). Kept reads only what you share.</div>
+      <a href="#" class="note" id="notionPasteLink" style="display:inline-block;margin-top:4px;text-decoration:underline" hidden>Paste an API token instead</a>
     </section>
 
     <section id="watchWrap" hidden>
@@ -203,7 +208,17 @@
         row.append(Object.assign(document.createElement('span'), { className: 'g', textContent: j.status === 'done' ? '√' : j.status === 'failed' ? '!' : '●' }), body, side)
         return row
       }) : [Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No jobs yet. Hold and say "research…" or "draft…" and Kept works on it in the background.' })]))
-      if (st.notion && !$('notionNote').dataset.set) $('notionNote').textContent = st.notion.configured ? (st.notion.own ? 'Connected with your token. Kept reads only the pages you shared with it.' : 'Using the Notion set on this server.') : $('notionNote').textContent
+      const n = st.notion || {}
+      show('notionSignIn', Boolean(n.oauth))
+      show('notionForm', !n.oauth || notionPaste || (n.own && !n.signedIn))
+      show('notionPasteLink', $('notionForm').hidden)
+      $('notionState').textContent = n.signedIn ? `Connected · ${n.workspace || 'your Notion'}` : 'Sign in with Notion, then pick the pages Kept may read.'
+      $('notionGo').textContent = n.signedIn ? 'Reconnect' : 'Connect Notion'
+      if (!$('notionNote').dataset.set) $('notionNote').textContent = n.signedIn ? 'Kept reads only the pages you picked. Reconnect to change them.'
+        : n.own ? 'Connected with your token. Kept reads only the pages you shared with it.'
+        : n.configured ? 'Using the Notion set on this server.'
+        : n.oauth ? 'On Notion’s screen, choose the pages Kept may read.'
+        : 'Create an API token connection at app.notion.com/developers/connections, paste its token here, then share a page with it in Notion (••• → Connections). Kept reads only what you share.'
       // Watched chats: fill the field once (don't overwrite what is being typed).
       if (document.activeElement !== $('watchNames') && !$('watchNames').dataset.loaded) { $('watchNames').value = (st.telegram.watch || []).join(', '); $('watchNames').dataset.loaded = '1' }
       // Routines: the standing ones, with an on/off switch. The meeting brief is built in.
@@ -238,6 +253,7 @@
     }
 
     let pairing = false
+    let notionPaste = false
     async function refresh() {
       const r = await fetch('/api/status').catch(() => null)
       if (!r) return
@@ -299,11 +315,13 @@
     $('pairAnother').addEventListener('click', () => { pairing = !pairing; refresh() })
     $('signout').addEventListener('click', async () => { await fetch('/api/signout', { method: 'POST' }); refresh() })
 
-    const back = new URLSearchParams(location.search).get('google')
-    if (back) {
-      say(back === 'ok' ? 'ok' : 'err', back === 'ok' ? 'Google connected.' : back === 'declined' ? 'Google access was not granted.' : 'Google connection failed. Try again.')
-      history.replaceState(null, '', location.pathname)
+    const params = new URLSearchParams(location.search)
+    for (const [key, name] of [['google', 'Google'], ['notion', 'Notion']]) {
+      const back = params.get(key)
+      if (back) say(back === 'ok' ? 'ok' : 'err', back === 'ok' ? `${name} connected.` : back === 'declined' ? `${name} access was not granted.` : `${name} connection failed. Try again.`)
     }
+    if (params.size) history.replaceState(null, '', location.pathname)
+    $('notionPasteLink').addEventListener('click', (e) => { e.preventDefault(); notionPaste = true; refresh() })
     refresh()
     setInterval(() => document.visibilityState === 'visible' && refresh(), 3000)
     $('notionForm').addEventListener('submit', async (e) => {

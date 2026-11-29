@@ -17,13 +17,14 @@ export const SCOPES = [
 
 export class GoogleReconnect extends Error {}
 
-const states = new Map<string, number>() // OAuth state → expiry (anti-CSRF)
+// OAuth state → who started it and until when (anti-CSRF: a sign-in finishes only in the space that began it).
+const states = new Map<string, { db: Db; until: number }>()
 
 export const googleConfigured = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
 
-export function authUrl(): string {
+export function authUrl(db: Db): string {
   const state = randomBytes(16).toString('base64url')
-  states.set(state, Date.now() + 10 * 60_000)
+  states.set(state, { db, until: Date.now() + 10 * 60_000 })
   const q = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID!,
     redirect_uri: process.env.GOOGLE_REDIRECT_URI!,
@@ -51,17 +52,18 @@ async function tokenCall(params: Record<string, string>) {
   return j as { access_token: string; expires_in: number; refresh_token?: string; scope: string }
 }
 
-let cached: { token: string; until: number } | null = null
+// Access tokens, one per person's database: on a multi-user server nobody may ever borrow another's.
+const cached = new WeakMap<Db, { token: string; until: number }>()
 
 // Callback: verify state, swap the code, keep the refresh token sealed. Returns the account email.
 export async function finishAuth(db: Db, code: string, state: string): Promise<string> {
-  const exp = states.get(state)
+  const s = states.get(state)
   states.delete(state)
-  if (!exp || exp < Date.now()) throw new Error('state expired or unknown')
+  if (!s || s.db !== db || s.until < Date.now()) throw new Error('state expired or unknown')
   const t = await tokenCall({ code, grant_type: 'authorization_code', redirect_uri: process.env.GOOGLE_REDIRECT_URI! })
   if (!t.refresh_token) throw new Error('Google returned no refresh token')
   putSecret(db, 'google.refresh', t.refresh_token)
-  cached = { token: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 }
+  cached.set(db, { token: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 })
   const me = (await gfetch(db, 'https://openidconnect.googleapis.com/v1/userinfo')) as { email: string }
   putSetting(db, 'google.email', me.email)
   putSetting(db, 'google.connectedAt', String(Date.now()))
@@ -69,12 +71,13 @@ export async function finishAuth(db: Db, code: string, state: string): Promise<s
 }
 
 export async function accessToken(db: Db): Promise<string> {
-  if (cached && cached.until > Date.now()) return cached.token
+  const c = cached.get(db)
+  if (c && c.until > Date.now()) return c.token
   const refresh = getSecret(db, 'google.refresh')
   if (!refresh) throw new GoogleReconnect('Google is not connected')
   const t = await tokenCall({ refresh_token: refresh, grant_type: 'refresh_token' })
-  cached = { token: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 }
-  return cached.token
+  cached.set(db, { token: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 })
+  return t.access_token
 }
 
 // JSON REST call with the wearer's token. One retry on 401 (token revoked between calls).
@@ -101,7 +104,7 @@ export async function gfetch(db: Db, url: string, init: RequestInit = {}): Promi
   for (let i = 0; i < 2; i++) {
     const res = await fetch(url, { ...init, headers: { ...init.headers, authorization: `Bearer ${await accessToken(db)}`, ...(init.body ? { 'content-type': 'application/json' } : {}) } })
     if (res.status === 401 && i === 0) {
-      cached = null
+      cached.delete(db)
       continue
     }
     const text = await res.text()

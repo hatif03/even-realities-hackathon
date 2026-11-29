@@ -9,7 +9,8 @@ import { createDesk } from './desk.ts'
 import { randomBytes } from 'node:crypto'
 import { getSecret, putSecret, unseal } from './secrets.ts'
 import { cardFor, dueText, keyOf, routeEmail, routeTelegram } from './cards.ts'
-import { sendEmail } from './google.ts'
+import { gfetch, sendEmail } from './google.ts'
+import { finishNotion, notionApi, notionAuthUrl } from './notion.ts'
 import { createJobs, type Job, type JobCtx } from './jobs.ts'
 import { localHHMM, plan, sayTime, scheduleCard, zonedToUtc } from './scheduler.ts'
 import type { Detected } from './detector.ts'
@@ -483,6 +484,47 @@ import { foldDeepgram, lastSeconds, pushUtterance, type Utterance } from './ears
   assert.equal(await closeCode(a.device), 1000, "A's glasses reach A's space")
   srv.close()
   delete process.env.KEPT_MULTI
+}
+
+// Signed-in tokens stay in their own space: Google's access token is cached per person, a Notion sign-in
+// finishes only in the space that began it, and an expired Notion token is renewed once (rotating refresh).
+{
+  const realFetch = globalThis.fetch
+  const publicUrl = process.env.KEPT_PUBLIC_URL
+  process.env.KEPT_PUBLIC_URL = 'https://kept.example'
+  const A = openDb(':memory:'), B = openDb(':memory:')
+  putSecret(A, 'google.refresh', 'rA')
+  putSecret(B, 'google.refresh', 'rB')
+  const seen: string[] = []
+  let notionCalls = 0
+  globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+    const u = String(url), body = String(init.body ?? '')
+    const reply = (status: number, j: object) => new Response(JSON.stringify(j), { status })
+    if (u.includes('oauth2.googleapis.com/token')) return reply(200, { access_token: `tok-${new URLSearchParams(body).get('refresh_token')}`, expires_in: 3600 })
+    if (u === 'https://www.googleapis.com/kept-selfcheck') return (seen.push(String((init.headers as any).authorization)), reply(200, {}))
+    if (u.endsWith('/v1/oauth/token')) return reply(200, { access_token: 'n-new', refresh_token: 'nr-2' })
+    if (u.includes('api.notion.com')) return ++notionCalls === 1 ? reply(401, { message: 'expired' }) : reply(200, { ok: (init.headers as any).authorization })
+    return realFetch(url, init)
+  }) as typeof fetch
+  try {
+    await gfetch(A, 'https://www.googleapis.com/kept-selfcheck')
+    await gfetch(B, 'https://www.googleapis.com/kept-selfcheck')
+    assert.deepEqual(seen, ['Bearer tok-rA', 'Bearer tok-rB'], "B never uses A's Google token")
+    process.env.NOTION_CLIENT_ID = 'id'
+    process.env.NOTION_CLIENT_SECRET = 'secret'
+    const state = new URL(notionAuthUrl(A)).searchParams.get('state')!
+    await assert.rejects(finishNotion(B, 'code', state), /state/, "A's Notion sign-in cannot land in B")
+    putSecret(A, 'notion.token', 'n-old')
+    putSecret(A, 'notion.refresh', 'nr-1')
+    assert.deepEqual(await notionApi('users/me', undefined, undefined, A), { ok: 'Bearer n-new' }, 'an expired Notion token is renewed and retried')
+    assert.equal(getSecret(A, 'notion.refresh'), 'nr-2', 'the rotated refresh token is kept')
+  } finally {
+    globalThis.fetch = realFetch
+    delete process.env.NOTION_CLIENT_ID
+    delete process.env.NOTION_CLIENT_SECRET
+    if (publicUrl === undefined) delete process.env.KEPT_PUBLIC_URL
+    else process.env.KEPT_PUBLIC_URL = publicUrl
+  }
 }
 
 // The dashboard's script must parse: one stray apostrophe once left the pairing page dead for everyone.
