@@ -86,7 +86,12 @@ flowchart LR
 
 ## Try it
 
-Requirements: Node 24+. Full setup, environment and service notes: **[kept/README.md](kept/README.md)**.
+**On your G2 or in the simulator, with your own accounts (3 minutes):**
+1. Install `kept.ehpk` from the **[latest release](https://github.com/hatif03/even-realities-hackathon/releases/latest)**.
+2. Open Kept and type the code it shows at **https://13-205-215-243.sslip.io**. That creates your own private Kept, with a separate database per person.
+3. Connect Google, Telegram and Notion on the dashboard.
+
+**Run your own server.** Requirements: Node 24+. Full setup, environment and service notes: **[kept/README.md](kept/README.md)**.
 
 ```sh
 cp kept/.env.example kept/.env        # add the keys you have; every service is optional except DEBUG_TOKEN
