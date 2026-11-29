@@ -1,56 +1,67 @@
-# Kept: DoraHacks submission
+# Kept: DoraHacks BUIDL, field by field
 
-Text for the BUIDL form on [Heads Up: Even Realities Hackathon](https://dorahacks.io/hackathon/even-realities/detail). Paste it as is, or trim it.
+Answers for the "Create a new Build" form on [Heads Up: Even Realities Hackathon](https://dorahacks.io/hackathon/even-realities/detail). Copy each block into its field.
 
-## Name and tagline
+| Field | What to enter |
+| --- | --- |
+| **Logo** | Upload `docs/media/logo.png` (rounded square). If the form crops to a circle, use `docs/media/logo-round.png` |
+| **Name** | `Kept` (KeptBot is the name of its Telegram bot) |
+| **Brief description** | `Promises, kept before the conversation ends: an AI chief of staff on Even G2 glasses that turns what you say into actions you approve with one tap.` |
+| **Tags** | `AI Agent`, `Smart Glasses`, `Even Realities G2`, `Telegram`, `Google Workspace`, `Notion`, `Productivity`, `Voice` |
+| **Team info** | Solo. Your name and role, e.g. *Hatif Osmani · design, engineering, product* |
+| **GitHub** | `https://github.com/hatif03/even-realities-hackathon` |
+| **Video** | Your YouTube link (`docs/media/kept-demo.mp4`, 2:16) |
+| **Website** | `https://hatif03.github.io/even-realities-hackathon/` |
+| **Other** | `https://github.com/hatif03/even-realities-hackathon/releases/latest` (the `.ehpk`) |
+| **Tracks** (later in the form) | **AI Assistants & Work** (main) and **Messaging & News**; also Best Telegram integration |
 
-**Kept**: Promises, kept before the conversation ends. An AI chief of staff on your Even G2 glasses.
+## Description (paste into the editor; it accepts Markdown)
 
-## Tracks
+```markdown
+## The problem
+Most of what slips at work is said out loud: "I'll send you the deck tonight", "can we do Thursday at 3?", "you should meet Priya". People whose day is meetings make dozens of these promises a week and forget most of them by the next meeting. Phones are useless mid-conversation, and note-takers produce transcripts, not follow-through.
 
-- Main: **AI Assistants & Work** (core: Google Workspace (Gmail, Calendar, Drive) and Notion)
-- Second: **Messaging & News** (core: Telegram, as your account and as a bot)
-- Special prize: **Best Telegram integration**
+## Who it's for
+Product managers, founders, sales leads, executives and investors: people with 6–12 conversations a day who are judged on doing what they said.
 
-## Short description
+## How it works
+Kept runs on Even G2 glasses as an Even Hub plugin, with a small server.
+1. **It listens.** While you talk, Kept catches what you promised, were asked or offered. Speech is never stored.
+2. **It prepares the real action.** A drafted Telegram message or email to the right person, or a calendar invite already checked against your free/busy.
+3. **You approve in one tap.** A tap on the glasses or the R1 ring, then five seconds to undo. Then it's sent, as you. Nothing ever leaves without that tap.
 
-**The problem.** Most of what slips at work is said out loud: "I'll send you the deck tonight", "can we do Thursday at 3?", "you should meet Priya". People who spend their day in meetings make dozens of these small promises a week. By the next meeting they've forgotten most of them. Phones and laptops are useless mid-conversation, and note-takers produce transcripts, not follow-through.
+## Key features
+- **Brief before every meeting.** Ten minutes out: who they are, where things stand, what each side owes (Calendar, Gmail, Telegram, Notion, Crustdata).
+- **Promises → actions.** Telegram messages, emails in the right thread, and calendar holds, each behind one tap and a 5-second undo.
+- **Messages that need you.** New Telegram messages from the chats you pick arrive with the reply drafted. You edit by voice and send.
+- **Inbox in 30 seconds.** One card per email: reply in the thread, archive, or later. Automated mail never gets a draft.
+- **Ask your own work.** Hold to talk. Answers come from your Gmail, Telegram, Calendar and Notion, and name their source.
+- **Tasks by voice.** "Add a task…" becomes a row on your Notion board.
+- **Hand off long work.** Research and drafts run as background jobs that survive restarts and land as Google Docs in Drive.
+- **Routines.** "Every Friday at 4, draft my weekly update."
+- **Glasses off?** Chat with @KeptBot on Telegram by text or voice note. Anything that would send asks first, with buttons.
 
-**Who it's for.** Product managers, founders, sales leads, executives and investors: people with 6–12 conversations a day who are judged on doing what they said.
+## Try it
+Install `kept.ehpk` from the [latest release](https://github.com/hatif03/even-realities-hackathon/releases/latest), open Kept, and type the code it shows at https://13-205-215-243.sslip.io. That gives you your own private Kept: connect your Google, Telegram and Notion on the dashboard. Setup, local runs and tests are in the [README](https://github.com/hatif03/even-realities-hackathon#readme).
 
-**How it works.** Kept runs on Even G2 glasses (Even Hub plugin) with a small server.
+## Tech stack
+- **Glasses:** Even Hub SDK 0.0.16 plugin in TypeScript and Vite. 16 lens layouts are validated against the SDK and the firmware glyph set.
+- **Server:** Node 24 and TypeScript, SQLite and WebSockets.
+- **Approvals:** an approval state machine with exactly-once sends.
+- **Background work:** durable jobs with checkpoints, and routines.
+- **Speech and AI:** Deepgram (speech) and the IFM K2 model (OpenAI-compatible).
+- **Integrations:** Google Workspace (Gmail, Calendar, Drive, People), Telegram (your account via MTProto, plus a bot), the Notion API and Crustdata.
+- **Hosting:** a multi-user server on AWS Lightsail where each person gets a private space.
+- **Tests:** 22/22 end-to-end scenarios driven through the official simulator with real taps, plus self-checks and live service smoke tests.
 
-- **Listening:** while you talk it listens (speech is never stored) and catches what you promised, were asked, or offered. It turns each one into a card with the real action ready: a drafted Telegram message or email to the right person, or a calendar invite checked against your free/busy.
-- **Approval:** you glance, tap once on the glasses or the R1 ring, and get five seconds to undo. Then it's sent, as you. Nothing ever goes out without that tap.
-- **Between meetings,** the same agent:
-  - briefs you 10 minutes before each meeting, using Calendar, Gmail, Telegram, Notion and Crustdata
-  - clears your inbox one card per email (reply in thread, archive, later)
-  - shows new Telegram messages from the chats you pick, with a reply already drafted
-  - answers questions from your own notes, citing its source
-  - adds tasks to Notion
-  - runs research and drafting in the background. The jobs survive restarts and land as Google Docs in Drive `/Kept`.
-- **Routines:** "every Friday at 4, draft my weekly update" runs on schedule.
-- **Glasses off:** chat with @KeptBot on Telegram by text or voice note. It does everything the lens does, with Send / Later / Drop buttons.
-
-**Read and write.** Every screen is one thing that matters, followed by one action:
-- Send the reply.
-- Hold the slot.
-- Archive the mail.
-- Add the task.
-- Show the brief.
-
-**Engineering.**
-- Sends are exactly-once and restart-safe, through one executor that only runs approved payloads.
-- Durable jobs use checkpoints.
-- All 16 lens layouts are validated against the SDK and the firmware font.
-- An end-to-end test drives the official simulator with real taps on the live stack.
-
-## Links
-
-- Repository: https://github.com/hatif03/even-realities-hackathon (setup in `README.md` and `kept/README.md`)
-- Demo video (2:16, Even Hub simulator 0.9.5, recorded live with real Telegram, Gmail, Calendar, Notion and Docs): `docs/media/kept-demo.mp4` in the repo. Upload it to YouTube and paste the link here.
-- Packaged build: https://github.com/hatif03/even-realities-hackathon/releases/latest (`kept.ehpk`; also attach it to the form). It connects to the hosted server https://13-205-215-243.sslip.io, where every person who pairs gets their own private Kept and connects their own Google, Telegram and Notion.
-- Latest end-to-end run with screenshots: `docs/hackathon/test/scenarios.md`
+## Hackathon notes
+- **Tracks:** AI Assistants & Work (Google Workspace, Notion) and Messaging & News (Telegram). Also entered for Best Telegram integration.
+- **Built during the hackathon** (first commit 24 Nov). What existed before is listed in the README.
+- **Safety:**
+  - No funds and no trading.
+  - Nothing sends without a tap. Audio is never stored. Tokens are sealed at rest.
+  - The demo uses fictional data (an "Acme" pilot and the reserved acme.example domain).
+```
 
 ## Feature requests (things the APIs were missing)
 
@@ -60,23 +71,19 @@ Text for the BUIDL form on [Heads Up: Even Realities Hackathon](https://dorahack
 4. **Telegram: a scoped, user-granted bot permission for selected chats.** To read new messages and reply as the user, Kept needs a full MTProto user session from my.telegram.org. A consent screen letting a bot read and send in chats the user picks, revocable at any time, would make assistants like this safer and simpler to ship.
 5. **Notion API: let an integration create its own top-level page, or request access to one, during setup.** Every Notion integration starts with zero access until the user finds ••• → Connections and shares a page. It was the one setup step our tester couldn't complete alone. An in-flow "choose a page or create one" grant, like OAuth's page picker but for internal integrations, would remove that wall.
 
-## What existed before 23 Nov
-
-The full list is in [README.md](README.md#built-during-the-hackathon). In short: all code here was written during the hackathon (first commit 24 Nov). It builds on the Even Hub SDK, simulator and templates, open-source libraries (ws, GramJS, Vite, TypeScript) and existing APIs (Deepgram, an OpenAI-compatible model from IFM, Google Workspace, Telegram, Notion, Crustdata). Design ideas come from Garden (the author's earlier project), OpenBot and OpenMausBot (patterns only).
-
 ## Safety and data
 
-- Demos use fictional data: an "Acme" pilot, with mail from the reserved `acme.example` domain inserted into the inbox (never sent). In the recording, sends go to the wearer's own Saved Messages. No real person's messages appear in the video or the screenshots.
+- The demo uses fictional data: an "Acme" pilot, with mail from the reserved `acme.example` domain inserted into the inbox (never sent). While recording, sends could only land in a Telegram group of the wearer's own. No real person's messages appear in the video or the screenshots.
 - No funds, no trading, no financial advice.
 - No keys in the repository. Everything secret lives in `kept/.env`, which git ignores; the history was scanned clean.
 
 ## Checklist
 
-- [x] Public repository with a README that explains setup
+- [x] Public repository with a README that explains setup and testing
 - [x] Built during the hackathon; prior work listed in the README
 - [x] Core integration on the track's apps (Google Workspace, Notion, Telegram)
-- [ ] Demo video ≤ 3 min uploaded (YouTube or Loom), link pasted in the form
-- [ ] Short description pasted (above)
-- [ ] Feature requests pasted (above)
-- [ ] `.ehpk` attached (optional)
+- [x] Demo video under 3 minutes (`docs/media/kept-demo.mp4`, 2:16)
+- [ ] Video uploaded to YouTube; link pasted in the form
+- [ ] Description and feature requests pasted (above)
+- [ ] `.ehpk` linked (release) or attached
 - [ ] Submitted before 29 Nov 23:59 Dubai (30 Nov 01:29 IST)
